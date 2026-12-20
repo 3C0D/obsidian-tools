@@ -1,26 +1,95 @@
 import * as path from 'path';
 import * as os from 'os';
 import { App, Notice, Platform } from 'obsidian';
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { VaultChooser } from './vaultsModal.ts';
 import { migrateProfile } from './migratetProfile.ts';
+
+interface OpenDialogResult {
+	canceled: boolean;
+	filePaths: string[];
+}
+
+interface ElectronDialogLike {
+	showOpenDialog: (options: {
+		title: string;
+		properties: string[];
+	}) => Promise<OpenDialogResult>;
+}
+
+interface ElectronShellLike {
+	openPath: (targetPath: string) => Promise<string>;
+}
+
+interface ElectronRemoteLike {
+	dialog?: ElectronDialogLike;
+	shell?: ElectronShellLike;
+}
+
+interface ElectronWindowLike {
+	electron?: {
+		shell?: ElectronShellLike;
+		remote?: ElectronRemoteLike;
+	};
+}
+
+function getElectronRemote(): ElectronRemoteLike | null {
+	try {
+		const remoteModule = require('@electron/remote') as ElectronRemoteLike;
+		if (remoteModule?.dialog || remoteModule?.shell) {
+			return remoteModule;
+		}
+	} catch {
+		// Fallback to legacy window.electron.remote below
+	}
+
+	try {
+		const legacyRemote = (window as unknown as ElectronWindowLike).electron?.remote;
+		if (legacyRemote?.dialog || legacyRemote?.shell) {
+			return legacyRemote;
+		}
+	} catch {
+		// Legacy remote getter may throw on newer Electron versions
+	}
+
+	return null;
+}
 
 export async function picker(
 	message: string,
 	properties: string[]
 ): Promise<string | string[] | undefined> {
-	const dirPath = (window.electron as any).remote.dialog.showOpenDialogSync({
+	const dialog = getElectronRemote()?.dialog;
+	if (!dialog?.showOpenDialog) {
+		console.error('Electron dialog API is unavailable');
+		new Notice('File picker is unavailable in this Obsidian version');
+		return;
+	}
+
+	const result = await dialog.showOpenDialog({
 		title: message,
 		properties
 	});
-	if (!dirPath) return;
-	if (properties.includes('multiSelections')) return dirPath;
-	else return dirPath[0];
+	if (result.canceled || !result.filePaths.length) return;
+	if (properties.includes('multiSelections')) return result.filePaths;
+	else return result.filePaths[0];
 }
 
 export async function openDirectoryInFileManager(dirPath: string): Promise<void> {
 	try {
-		await (window.electron as any).remote.shell.openPath(dirPath);
+		const directShell = (window as unknown as ElectronWindowLike).electron?.shell;
+		const shell = directShell?.openPath ? directShell : getElectronRemote()?.shell;
+		if (!shell?.openPath) {
+			console.error('Electron shell API is unavailable');
+			new Notice('Cannot open folder in file manager');
+			return;
+		}
+
+		const errorMessage = await shell.openPath(dirPath);
+		if (errorMessage) {
+			console.error('Failed to open directory:', errorMessage);
+			new Notice(`Failed to open folder: ${errorMessage}`);
+		}
 	} catch (err) {
 		console.error(err);
 	}
@@ -29,7 +98,8 @@ export async function openDirectoryInFileManager(dirPath: string): Promise<void>
 function getVaultsConfigPath(): string | null {
 	const userDir: string = os.homedir();
 	if (Platform.isWin) {
-		return path.join(userDir, 'AppData', 'Roaming', 'obsidian', 'obsidian.json');
+		const appData = process.env.APPDATA || path.join(userDir, 'AppData', 'Roaming');
+		return path.join(appData, 'obsidian', 'obsidian.json');
 	} else if (Platform.isMacOS) {
 		return path.join(
 			userDir,
@@ -39,7 +109,24 @@ function getVaultsConfigPath(): string | null {
 			'obsidian.json'
 		);
 	} else if (Platform.isLinux) {
-		return path.join(userDir, '.config', 'obsidian', 'obsidian.json');
+		const candidates: string[] = [];
+		const xdgConfig = process.env.XDG_CONFIG_HOME;
+		if (xdgConfig && path.isAbsolute(xdgConfig)) {
+			candidates.push(path.join(xdgConfig, 'obsidian', 'obsidian.json'));
+		}
+		candidates.push(path.join(userDir, '.config', 'obsidian', 'obsidian.json'));
+		candidates.push(
+			path.join(
+				userDir,
+				'.var',
+				'app',
+				'md.obsidian.Obsidian',
+				'config',
+				'obsidian',
+				'obsidian.json'
+			)
+		);
+		return candidates.find((candidate) => existsSync(candidate)) ?? candidates[0];
 	} else {
 		console.error('platform not supported');
 		new Notice('platform not supported');
@@ -81,15 +168,20 @@ function readObsidianConfig(): ObsidianJsonConfig | null {
 
 export function getVaultPaths(app: App): string[] {
 	const obsidianConfig = readObsidianConfig();
-	const currentVaultPath = app.vault.adapter.basePath;
-	if (obsidianConfig) {
+	const currentVaultPath = path.resolve(app.vault.adapter.basePath);
+	if (obsidianConfig?.vaults) {
 		const paths: string[] = [];
 		for (const key in obsidianConfig.vaults) {
+			if (!Object.prototype.hasOwnProperty.call(obsidianConfig.vaults, key)) {
+				continue;
+			}
+			const vaultPath = obsidianConfig.vaults[key]?.path;
 			if (
-				Object.prototype.hasOwnProperty.call(obsidianConfig.vaults, key) &&
-				obsidianConfig.vaults[key].path !== currentVaultPath
+				vaultPath &&
+				path.resolve(vaultPath) !== currentVaultPath &&
+				existsSync(vaultPath)
 			) {
-				paths.push(obsidianConfig.vaults[key].path);
+				paths.push(vaultPath);
 			}
 		}
 		return paths;

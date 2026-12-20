@@ -101,6 +101,7 @@ config();
 const EXTERNAL_DEPS = [
   "obsidian",
   "electron",
+  "@electron/remote",
   "@codemirror/autocomplete",
   "@codemirror/collab",
   "@codemirror/commands",
