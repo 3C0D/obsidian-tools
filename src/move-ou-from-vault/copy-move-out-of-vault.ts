@@ -5,7 +5,12 @@ import {
 	openExportDestinationModal,
 	openTransferConfirmModal
 } from '../common/transfer-modals.ts';
-import { picker, openDirectoryInFileManager } from '../utils.ts';
+import {
+	isPathInside,
+	normalizeVaultPath,
+	openDirectoryInFileManager,
+	picker
+} from '../utils.ts';
 
 interface FileOperationResult {
 	success: boolean;
@@ -167,13 +172,11 @@ async function makeCopy(
 	move: boolean
 ): Promise<FileOperationResult> {
 	try {
-		const path = getNodePath();
-		const resolvedSrc = path.resolve(normalizedFullPath);
-		const resolvedDestDir = path.resolve(selectedPath);
 		if (
 			file instanceof TFolder &&
-			(resolvedDestDir === resolvedSrc ||
-				resolvedDestDir.startsWith(resolvedSrc + path.sep))
+			(normalizeVaultPath(selectedPath) ===
+				normalizeVaultPath(normalizedFullPath) ||
+				isPathInside(normalizedFullPath, selectedPath))
 		) {
 			new Notice(`Cannot transfer folder "${file.name}" into itself`, 4000);
 			return { success: false, error: 'Destination is inside source folder' };

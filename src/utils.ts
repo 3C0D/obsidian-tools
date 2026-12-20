@@ -1,4 +1,4 @@
-import { App, Notice, Platform } from 'obsidian';
+import { App, FileSystemAdapter, Notice, Platform } from 'obsidian';
 import { desktopFs, getNodeOs, getNodePath } from './desktop-node.ts';
 import { VaultChooser } from './vaultsModal.ts';
 import { migrateProfile } from './migratetProfile.ts';
@@ -191,15 +191,63 @@ function readObsidianConfig(): ObsidianJsonConfig | null {
 }
 
 /**
+ * Returns the filesystem root path of the current vault using the public `FileSystemAdapter.getBasePath()` API.
+ * Desktop-only.
+ */
+export function getVaultBasePath(app: App): string {
+	const adapter = app.vault.adapter;
+	return adapter instanceof FileSystemAdapter
+		? adapter.getBasePath()
+		: adapter.getFullPath('');
+}
+
+/**
+ * Normalizes a filesystem path for reliable comparisons across symlinks and Windows drive/name casing.
+ * Desktop-only; calls native `fs.realpathSync` lazily through `desktopFs`.
+ */
+export function normalizeVaultPath(vaultPath: string): string {
+	const path = getNodePath();
+	let resolvedPath = path.resolve(vaultPath);
+	try {
+		resolvedPath = desktopFs.realpathSyncNative(resolvedPath);
+	} catch (error) {
+		const code = (error as NodeJS.ErrnoException).code;
+		if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+			console.warn(`Unable to resolve vault path "${vaultPath}":`, error);
+		}
+	}
+
+	const normalizedPath = path.normalize(resolvedPath);
+	return Platform.isWin ? normalizedPath.toLowerCase() : normalizedPath;
+}
+
+/**
+ * Returns `true` when `childPath` is strictly located inside `parentPath` (desktop-only).
+ * Uses normalized `path.relative` comparisons instead of brittle string prefix matching.
+ */
+export function isPathInside(parentPath: string, childPath: string): boolean {
+	const path = getNodePath();
+	const relativePath = path.relative(
+		normalizeVaultPath(parentPath),
+		normalizeVaultPath(childPath)
+	);
+	return (
+		relativePath !== '' &&
+		relativePath !== '..' &&
+		!relativePath.startsWith(`..${path.sep}`) &&
+		!path.isAbsolute(relativePath)
+	);
+}
+
+/**
  * Returns existing vault paths registered in `obsidian.json`, excluding the current vault.
  * Desktop-only; returns `[]` on mobile.
  */
 export function getVaultPaths(app: App): string[] {
 	if (Platform.isMobile) return [];
 
-	const path = getNodePath();
 	const obsidianConfig = readObsidianConfig();
-	const currentVaultPath = path.resolve(app.vault.adapter.basePath);
+	const normalizedCurrentPath = normalizeVaultPath(getVaultBasePath(app));
 	if (obsidianConfig?.vaults) {
 		const paths: string[] = [];
 		for (const key in obsidianConfig.vaults) {
@@ -209,7 +257,7 @@ export function getVaultPaths(app: App): string[] {
 			const vaultPath = obsidianConfig.vaults[key]?.path;
 			if (
 				vaultPath &&
-				path.resolve(vaultPath) !== currentVaultPath &&
+				normalizeVaultPath(vaultPath) !== normalizedCurrentPath &&
 				desktopFs.existsSync(vaultPath)
 			) {
 				paths.push(vaultPath);

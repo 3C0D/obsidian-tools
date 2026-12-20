@@ -71,7 +71,7 @@ class MigrateModal extends Modal {
 		const dirCount = Object.keys(this.plugin.settings.vaultDirs).length;
 		const fileCount = Object.keys(this.plugin.settings.vaultFiles).length;
 		if (dirCount > 0 || fileCount > 0) {
-			const summaryText = `Found ${fileCount} configuration file(s) and ${dirCount} director${dirCount === 1 ? 'y' : 'ies'} in .obsidian folder`;
+			const summaryText = `Found ${fileCount} configuration file(s) and ${dirCount} director${dirCount === 1 ? 'y' : 'ies'} in the configuration folder`;
 			contentEl.createEl('p', {
 				text: summaryText,
 				cls: 'setting-item-description'
@@ -121,14 +121,17 @@ class MigrateModal extends Modal {
 
 	private getPluginPaths(): { source: string; destination: string } {
 		const path = getNodePath();
+		const localPluginsPath = this.app.vault.adapter.getFullPath(
+			path.join(this.app.vault.configDir, 'plugins')
+		);
 		if (this.isImport) {
 			return {
 				source: path.join(this.dirPath, 'plugins'),
-				destination: this.app.vault.adapter.getFullPath('.obsidian/plugins')
+				destination: localPluginsPath
 			};
 		}
 		return {
-			source: this.app.vault.adapter.getFullPath('.obsidian/plugins'),
+			source: localPluginsPath,
 			destination: path.join(this.dirPath, 'plugins')
 		};
 	}

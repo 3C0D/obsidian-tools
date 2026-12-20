@@ -623,13 +623,13 @@ export class PluginSelectionModal extends Modal {
 	}
 
 	private getDestinationPluginsPath(): string {
-		if (this.isImport) {
-			return this.app.vault.adapter.getFullPath('.obsidian/plugins');
-		}
-		return (
-			this.destinationPluginsPath ||
-			this.app.vault.adapter.getFullPath('.obsidian/plugins')
+		const localPluginsPath = this.app.vault.adapter.getFullPath(
+			getNodePath().join(this.app.vault.configDir, 'plugins')
 		);
+		if (this.isImport) {
+			return localPluginsPath;
+		}
+		return this.destinationPluginsPath || localPluginsPath;
 	}
 
 	private async checkVersionConflict(

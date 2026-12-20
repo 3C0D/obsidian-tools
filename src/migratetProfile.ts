@@ -3,11 +3,11 @@ import { desktopFs, getNodePath } from './desktop-node.ts';
 import type Tools from './main.ts';
 import { openMigrateModal } from './migrateProfileModal.ts';
 import type { PluginTransferSelection } from './plugin-selection-modal.ts';
-import { picker } from './utils.ts';
+import { isPathInside, normalizeVaultPath, picker } from './utils.ts';
 
 /**
- * Desktop-only migration of `.obsidian/` directories and JSON configs between the current vault and another vault on disk.
- * Uses native `fs` via `desktopFs` and triggers an Obsidian reload after importing.
+ * Desktop-only migration of vault configuration directories and JSON files between two vaults.
+ * Respects custom `app.vault.configDir` names (not only `.obsidian`) and lets the user confirm the external config folder.
  */
 export async function migrateProfile(
 	plugin: Tools,
@@ -16,14 +16,18 @@ export async function migrateProfile(
 	customPath?: string
 ): Promise<void> {
 	try {
-		const path = getNodePath();
-		const sourceOrDest = customPath
-			? path.join(customPath, '.obsidian')
-			: await getVaultDirPath('.obsidian', isImport);
+		const externalVaultPath = customPath || (await getVaultDirPath(isImport));
+		if (!externalVaultPath) return;
+
+		const sourceOrDest = await getExternalConfigDir(
+			externalVaultPath,
+			app.vault.configDir,
+			isImport
+		);
 		if (!sourceOrDest) return;
 
-		const currentObsidian = app.vault.adapter.getFullPath('.obsidian');
-		if (path.resolve(sourceOrDest) === path.resolve(currentObsidian)) {
+		const currentConfigDir = app.vault.adapter.getFullPath(app.vault.configDir);
+		if (normalizeVaultPath(sourceOrDest) === normalizeVaultPath(currentConfigDir)) {
 			new Notice('Cannot migrate a vault profile onto itself', 4000);
 			return;
 		}
@@ -104,21 +108,62 @@ export function deepMergeJson(target: unknown, source: unknown): unknown {
 	return source;
 }
 
-async function getVaultDirPath(
-	complement: string,
-	isImport = true
-): Promise<string | null> {
-	const path = getNodePath();
+async function getVaultDirPath(isImport = true): Promise<string | null> {
 	const action = isImport ? 'source' : 'destination';
 	const dir = await picker(`Select ${action} vault folder`, ['openDirectory']);
-	if (!dir) return null;
+	if (typeof dir !== 'string') return null;
 
-	const dirPath = path.join(dir as string, complement);
-	if (!(await desktopFs.pathExists(dirPath))) {
+	if (!(await desktopFs.pathExists(dir)) || !(await desktopFs.stat(dir)).isDirectory()) {
 		new Notice('Select a valid vault folder!', 2500);
 		return null;
 	}
-	return dirPath;
+	return dir;
+}
+
+/**
+ * Prompts the user to pick/confirm the configuration directory inside an external vault (desktop-only `fs`).
+ * Pre-suggests `.obsidian` or the current vault's `configDir` and rejects paths outside `vaultPath`.
+ */
+async function getExternalConfigDir(
+	vaultPath: string,
+	currentConfigDir: string,
+	isImport: boolean
+): Promise<string | null> {
+	const path = getNodePath();
+	const candidateNames = [...new Set(['.obsidian', currentConfigDir])];
+	let suggestedPath = vaultPath;
+
+	for (const name of candidateNames) {
+		const candidate = path.join(vaultPath, name);
+		if (
+			isPathInside(vaultPath, candidate) &&
+			(await desktopFs.pathExists(candidate)) &&
+			(await desktopFs.stat(candidate)).isDirectory()
+		) {
+			suggestedPath = candidate;
+			break;
+		}
+	}
+
+	const action = isImport ? 'source' : 'destination';
+	const selectedPath = await picker(
+		`Select ${action} vault configuration folder`,
+		['openDirectory', 'showHiddenFiles'],
+		suggestedPath
+	);
+	if (typeof selectedPath !== 'string') return null;
+
+	if (
+		!isPathInside(vaultPath, selectedPath) ||
+		normalizeVaultPath(vaultPath) === normalizeVaultPath(selectedPath) ||
+		!(await desktopFs.pathExists(selectedPath)) ||
+		!(await desktopFs.stat(selectedPath)).isDirectory()
+	) {
+		new Notice('Select a configuration folder inside the selected vault.', 3000);
+		return null;
+	}
+
+	return selectedPath;
 }
 
 async function migrateVaultDirectories(
@@ -129,15 +174,19 @@ async function migrateVaultDirectories(
 	pluginSelection: PluginTransferSelection | null = null
 ): Promise<string[]> {
 	const path = getNodePath();
-	const obsidian = app.vault.adapter.getFullPath('.obsidian');
+	const currentConfigDir = app.vault.adapter.getFullPath(app.vault.configDir);
 	const { vaultDirs } = plugin.settings;
 	const errors: string[] = [];
 
 	for (const [key, isEnabled] of Object.entries(vaultDirs)) {
 		if (!isEnabled) continue;
 
-		const srcDir = isImport ? path.join(dirPath, key) : path.join(obsidian, key);
-		const destination = isImport ? path.join(obsidian, key) : path.join(dirPath, key);
+		const srcDir = isImport
+			? path.join(dirPath, key)
+			: path.join(currentConfigDir, key);
+		const destination = isImport
+			? path.join(currentConfigDir, key)
+			: path.join(dirPath, key);
 
 		if (!(await desktopFs.pathExists(srcDir))) continue;
 
@@ -247,7 +296,7 @@ async function migrateVaultJsonFiles(
 	isImport = true
 ): Promise<string[]> {
 	const path = getNodePath();
-	const obsidian = app.vault.adapter.getFullPath('.obsidian');
+	const currentConfigDir = app.vault.adapter.getFullPath(app.vault.configDir);
 	const { vaultFiles } = plugin.settings;
 	const errors: string[] = [];
 
@@ -256,9 +305,9 @@ async function migrateVaultJsonFiles(
 
 		const sourcePath = isImport
 			? path.join(dirPath, `${key}.json`)
-			: path.join(obsidian, `${key}.json`);
+			: path.join(currentConfigDir, `${key}.json`);
 		const destinationPath = isImport
-			? path.join(obsidian, `${key}.json`)
+			? path.join(currentConfigDir, `${key}.json`)
 			: path.join(dirPath, `${key}.json`);
 
 		if (!(await desktopFs.pathExists(sourcePath))) continue;

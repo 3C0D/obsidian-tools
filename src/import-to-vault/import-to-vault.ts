@@ -6,7 +6,12 @@ import {
 	openImportSourceModal,
 	openTransferConfirmModal
 } from '../common/transfer-modals.ts';
-import { picker } from '../utils.ts';
+import {
+	getVaultBasePath,
+	isPathInside,
+	normalizeVaultPath,
+	picker
+} from '../utils.ts';
 
 const IMPORT_COMMAND_IDS = ['import-to-vault'] as const;
 const INVALID_OBSIDIAN_CHARS = /[#^\[\]|]/g;
@@ -77,7 +82,7 @@ export async function importToVault(app: App, postPath?: string): Promise<void> 
 
 	if (!selectedPaths || !selectedPaths.length) return;
 
-	const vaultPath = app.vault.adapter.basePath;
+	const vaultPath = getVaultBasePath(app);
 	const destinationPath = postPath ? path.join(vaultPath, postPath) : vaultPath;
 	const destinationLabel = postPath && postPath !== '/' ? postPath : 'Vault root';
 
@@ -176,12 +181,10 @@ async function processFiles(
 			const safeName = sanitizeObsidianName(rawName, isDir);
 			if (safeName !== rawName) renameStats.renamedCount++;
 
-			const resolvedSrc = path.resolve(srcPath);
-			const resolvedDestDir = path.resolve(destinationPath);
 			if (
 				isDir &&
-				(resolvedDestDir === resolvedSrc ||
-					resolvedDestDir.startsWith(resolvedSrc + path.sep))
+				(normalizeVaultPath(destinationPath) === normalizeVaultPath(srcPath) ||
+					isPathInside(srcPath, destinationPath))
 			) {
 				new Notice(`Cannot import folder "${rawName}" into itself`, 4000);
 				continue;

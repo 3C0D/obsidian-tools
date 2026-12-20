@@ -205,6 +205,12 @@ export const desktopFs = {
 	existsSync: (targetPath: string): boolean => getNodeFs().existsSync(targetPath),
 	readFileSync: (filePath: string, encoding: BufferEncoding): string =>
 		getNodeFs().readFileSync(filePath, encoding),
+	realpathSyncNative: (targetPath: string): string => {
+		const fs = getNodeFs();
+		return fs.realpathSync.native
+			? fs.realpathSync.native(targetPath)
+			: fs.realpathSync(targetPath);
+	},
 	readdirSync: ((
 		dirPath: string,
 		options?: { withFileTypes?: boolean }
