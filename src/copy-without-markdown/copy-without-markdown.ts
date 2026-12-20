@@ -4,6 +4,29 @@ import { App, Editor, Notice } from 'obsidian';
  * Strips basic Markdown formatting from text using regex patterns
  * Removes: headings (#), bold (**), italic (*), code (`), links, images, etc.
  */
+const SUPERSCRIPT_DIGITS: Record<string, string> = {
+	'0': '⁰',
+	'1': '¹',
+	'2': '²',
+	'3': '³',
+	'4': '⁴',
+	'5': '⁵',
+	'6': '⁶',
+	'7': '⁷',
+	'8': '⁸',
+	'9': '⁹'
+};
+
+function formatFootnoteLabel(label: string): string {
+	if (/^\d+$/.test(label)) {
+		return label
+			.split('')
+			.map((digit) => SUPERSCRIPT_DIGITS[digit] ?? digit)
+			.join('');
+	}
+	return `(${label})`;
+}
+
 export function stripBasicMarkdown(text: string): string {
 	let s = text.replace(/\r\n?/g, '\n');
 
@@ -30,6 +53,14 @@ export function stripBasicMarkdown(text: string): string {
 		return alias || target;
 	});
 
+	// Convert Obsidian comments %%...%% → [[...]] (after wiki-link stripping)
+	s = s.replace(/%%([\s\S]*?)%%/g, '[[$1]]');
+
+	// Convert footnotes: [^1] → ¹, [^1]: text → ¹: text, named [^note] → (note)
+	s = s.replace(/\[\^([^\]\s]+)\]/g, (_match, label: string) =>
+		formatFootnoteLabel(label)
+	);
+
 	// Strip block IDs ^abcdef (end-of-line only, safer)
 	s = s.replace(/\s+\^[A-Za-z0-9-]+\s*$/gm, '');
 
@@ -38,8 +69,14 @@ export function stripBasicMarkdown(text: string): string {
 	// ═══════════════════════════════════════════════════════════
 
 	// 0) Strip code blocks with multiple backticks (``` to `````), including languages like c++, c#, objective-c
-	// This must come before inline code stripping
-	s = s.replace(/(`{3,5})[^\n]*\n([\s\S]*?)\1/g, '$2');
+	// Prefix with "code (<lang>)" when a language is specified. Must come before inline code stripping.
+	s = s.replace(
+		/(`{3,5})([^\n]*)\n([\s\S]*?)\1/g,
+		(_match, _fence: string, lang: string, body: string) => {
+			const trimmedLang = lang.trim();
+			return trimmedLang ? `code (${trimmedLang})\n${body}` : body;
+		}
+	);
 
 	// 1) Strip heading hashes
 	s = s.replace(/^#{1,6}\s+/gm, '');
@@ -54,8 +91,8 @@ export function stripBasicMarkdown(text: string): string {
 	s = s.replace(/\*(.+?)\*/g, '$1');
 	s = s.replace(/_(.+?)_/g, '$1');
 
-	// 4) Unwrap inline code (single backticks)
-	s = s.replace(/`([^`\r\n]+)`/g, '$1');
+	// 4) Unwrap inline code (single backticks, including multi-line spans)
+	s = s.replace(/`([^`]+)`/g, '$1');
 
 	// 5) Strip blockquotes (> text)
 	s = s.replace(/^>\s+/gm, '');
@@ -86,23 +123,27 @@ export function stripBasicMarkdown(text: string): string {
 }
 
 /**
- * Copies selected text without Markdown formatting to clipboard
+ * Copies selected text (or the entire note when nothing is selected) without Markdown formatting to clipboard
  */
 export function copyWithoutMarkdown(app: App, editor: Editor): void {
 	const selection = editor.getSelection();
+	const sourceText = selection || editor.getValue();
 
-	if (!selection) {
-		new Notice('No text selected');
+	if (!sourceText) {
+		new Notice('Note is empty');
 		return;
 	}
 
-	const plainText = stripBasicMarkdown(selection);
+	const plainText = stripBasicMarkdown(sourceText);
+	const noticeMessage = selection
+		? 'Copied selection as plain text'
+		: 'Copied entire note as plain text';
 
 	// Copy to clipboard
 	navigator.clipboard
 		.writeText(plainText)
 		.then(() => {
-			new Notice('Copied as plain text');
+			new Notice(noticeMessage);
 		})
 		.catch((err) => {
 			new Notice('Failed to copy to clipboard');

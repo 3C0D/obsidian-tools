@@ -50,14 +50,20 @@ export class PluginSelectionModal extends Modal {
 		// Show conflict warning if any conflicts detected
 		if (this.conflictCount > 0) {
 			const warningEl = contentEl.createEl('p');
-			warningEl.innerHTML = `<strong style="color: red;">⚠️ Warning:</strong> ${this.conflictCount} plugin${this.conflictCount !== 1 ? 's' : ''} may cause conflicts and have been deselected.`;
+			const warningLabel = warningEl.createEl('strong', { text: '⚠️ Warning:' });
+			warningLabel.style.color = 'red';
+			warningEl.appendText(
+				` ${this.conflictCount} plugin${this.conflictCount !== 1 ? 's' : ''} may cause conflicts and have been deselected.`
+			);
 			warningEl.style.marginBottom = '15px';
 		}
 
 		// Show dev plugin warning if any dev plugins detected
 		if (this.devPluginCount > 0) {
 			const devWarningEl = contentEl.createEl('p');
-			devWarningEl.innerHTML = `<strong style="color: inherit;">Dev plugins:</strong> plugins in development.`;
+			const devLabel = devWarningEl.createEl('strong', { text: 'Dev plugins:' });
+			devLabel.style.color = 'inherit';
+			devWarningEl.appendText(' plugins in development.');
 			devWarningEl.style.marginBottom = '15px';
 		}
 
@@ -140,46 +146,6 @@ export class PluginSelectionModal extends Modal {
 		container: HTMLElement,
 		plugin: PluginInfo
 	): Promise<void> {
-		// Build title with warnings
-		const titleParts = [plugin.name || plugin.id];
-		if (
-			plugin.hasConflict &&
-			plugin.conflictReason &&
-			plugin.conflictReason !== 'Dev plugin conflict' &&
-			plugin.conflictReason !== 'Overwriting dev plugin'
-		) {
-			if (plugin.conflictReason === 'Lower version') {
-				titleParts.push(
-					`• <span style="color: orange;">${plugin.conflictReason}</span>`
-				);
-			} else {
-				titleParts.push(`• ${plugin.conflictReason}`);
-			}
-		}
-		if (plugin.isDevPlugin) {
-			titleParts.push('• Dev plugin');
-		}
-		const title = titleParts.join(' ');
-
-		// Build description with version comparison and contextual warnings
-		let description = '';
-		if (plugin.version) {
-			// Always show version comparison when destination version exists
-			const destinationVersion = await this.getDestinationVersion(plugin.id);
-			if (destinationVersion) {
-				const localLabel = this.isImport ? 'local' : 'destination';
-				description = `Version: ${plugin.version} vs ${destinationVersion} (${localLabel})`;
-			} else {
-				description = `Version: ${plugin.version}`;
-			}
-		}
-
-		const contextualWarning = await this.getContextualWarning(plugin);
-		if (contextualWarning) {
-			if (description) description += ' • ';
-			description += `<span style="color: red;">${contextualWarning}</span>`;
-		}
-
 		const defaultSelected = !plugin.hasConflict; // Deselect conflicted plugins by default
 
 		const setting = new Setting(container).addToggle((toggle) => {
@@ -192,12 +158,44 @@ export class PluginSelectionModal extends Modal {
 			this.selectedPlugins.set(plugin.id, defaultSelected);
 		});
 
-		// Set title with HTML support
-		setting.nameEl.innerHTML = title;
+		setting.nameEl.appendText(plugin.name || plugin.id);
+		if (
+			plugin.hasConflict &&
+			plugin.conflictReason &&
+			plugin.conflictReason !== 'Dev plugin conflict' &&
+			plugin.conflictReason !== 'Overwriting dev plugin'
+		) {
+			setting.nameEl.appendText(' • ');
+			if (plugin.conflictReason === 'Lower version') {
+				const reasonSpan = setting.nameEl.createEl('span', {
+					text: plugin.conflictReason
+				});
+				reasonSpan.style.color = 'orange';
+			} else {
+				setting.nameEl.appendText(plugin.conflictReason);
+			}
+		}
+		if (plugin.isDevPlugin) {
+			setting.nameEl.appendText(' • Dev plugin');
+		}
 
-		// Set description with HTML support
-		if (description) {
-			setting.descEl.innerHTML = description;
+		let hasDescription = false;
+		if (plugin.version) {
+			const destinationVersion = await this.getDestinationVersion(plugin.id);
+			const versionText = destinationVersion
+				? `Version: ${plugin.version} vs ${destinationVersion} (${this.isImport ? 'local' : 'destination'})`
+				: `Version: ${plugin.version}`;
+			setting.descEl.appendText(versionText);
+			hasDescription = true;
+		}
+
+		const contextualWarning = await this.getContextualWarning(plugin);
+		if (contextualWarning) {
+			if (hasDescription) setting.descEl.appendText(' • ');
+			const warningSpan = setting.descEl.createEl('span', {
+				text: contextualWarning
+			});
+			warningSpan.style.color = 'red';
 		}
 	}
 
@@ -429,17 +427,36 @@ export class PluginSelectionModal extends Modal {
 	}
 
 	private compareVersions(version1: string, version2: string): number {
-		const v1parts = version1.split('.').map(Number);
-		const v2parts = version2.split('.').map(Number);
+		const parse = (v: string): { core: number[]; prerelease: string | null } => {
+			const cleaned = v.trim().replace(/^v/i, '');
+			const dashIndex = cleaned.indexOf('-');
+			const coreStr = dashIndex === -1 ? cleaned : cleaned.slice(0, dashIndex);
+			const prerelease =
+				dashIndex === -1 ? null : cleaned.slice(dashIndex + 1) || null;
+			const core = coreStr.split('.').map((part) => {
+				const num = parseInt(part, 10);
+				return Number.isNaN(num) ? 0 : num;
+			});
+			return { core, prerelease };
+		};
 
-		const maxLength = Math.max(v1parts.length, v2parts.length);
+		const v1 = parse(version1);
+		const v2 = parse(version2);
+		const maxLength = Math.max(v1.core.length, v2.core.length);
 
 		for (let i = 0; i < maxLength; i++) {
-			const v1part = v1parts[i] || 0;
-			const v2part = v2parts[i] || 0;
+			const a = v1.core[i] ?? 0;
+			const b = v2.core[i] ?? 0;
+			if (a < b) return -1;
+			if (a > b) return 1;
+		}
 
-			if (v1part < v2part) return -1;
-			if (v1part > v2part) return 1;
+		if (v1.prerelease && !v2.prerelease) return -1;
+		if (!v1.prerelease && v2.prerelease) return 1;
+		if (v1.prerelease && v2.prerelease) {
+			return v1.prerelease.localeCompare(v2.prerelease, undefined, {
+				numeric: true
+			});
 		}
 
 		return 0;

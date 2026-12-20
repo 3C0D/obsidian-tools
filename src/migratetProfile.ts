@@ -17,6 +17,12 @@ export async function migrateProfile(
 			: await getVaultDirPath('.obsidian', isImport);
 		if (!sourceOrDest) return;
 
+		const currentObsidian = app.vault.adapter.getFullPath('.obsidian');
+		if (path.resolve(sourceOrDest) === path.resolve(currentObsidian)) {
+			new Notice('Cannot migrate a vault profile onto itself', 4000);
+			return;
+		}
+
 		const action = isImport ? 'Import' : 'Export';
 		const res = await openMigrateModal(
 			plugin,
@@ -27,7 +33,7 @@ export async function migrateProfile(
 		);
 
 		if (res.confirmed) {
-			await Promise.all([
+			const [dirErrors, fileErrors] = await Promise.all([
 				migrateVaultDirectories(
 					plugin,
 					app,
@@ -37,21 +43,56 @@ export async function migrateProfile(
 				),
 				migrateVaultJsonFiles(plugin, app, sourceOrDest, isImport)
 			]);
+			const errors = [...dirErrors, ...fileErrors];
+
+			if (errors.length > 0) {
+				new Notice(
+					`${action} completed with ${errors.length} error(s): ${errors.join(', ')}. Check console for details.`,
+					6000
+				);
+			}
 
 			if (isImport) {
-				// reload app
-				new Notice('Success!, App will reload...');
+				if (errors.length === 0) {
+					new Notice('Success!, App will reload...');
+				}
 				setTimeout(async () => {
 					app.commands.executeCommandById('app:reload');
 				}, 1500);
-			} else {
+			} else if (errors.length === 0) {
 				new Notice(`${action} operations finished successfully`);
 			}
 		}
 	} catch (error) {
 		console.error('Error during profile migration:', error);
-		new Notice(`Error during ${isImport ? 'import' : 'export'}: ${error.message}`);
+		const message = error instanceof Error ? error.message : String(error);
+		new Notice(`Error during ${isImport ? 'import' : 'export'}: ${message}`);
 	}
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function deepMergeJson(target: unknown, source: unknown): unknown {
+	if (Array.isArray(source) && Array.isArray(target)) {
+		return [...new Set([...target, ...source])];
+	}
+	if (isPlainObject(target) && isPlainObject(source)) {
+		const result: Record<string, unknown> = { ...target };
+		for (const [key, sourceVal] of Object.entries(source)) {
+			if (key in result && isPlainObject(result[key]) && isPlainObject(sourceVal)) {
+				result[key] = deepMergeJson(result[key], sourceVal);
+			} else {
+				result[key] = sourceVal;
+			}
+		}
+		return result;
+	}
+	if (Array.isArray(target) && !Array.isArray(source)) {
+		return target;
+	}
+	return source;
 }
 
 async function getVaultDirPath(
@@ -76,15 +117,18 @@ async function migrateVaultDirectories(
 	dirPath: string,
 	isImport = true,
 	selectedPluginIds: string[] | null = null
-): Promise<void> {
+): Promise<string[]> {
 	const obsidian = app.vault.adapter.getFullPath('.obsidian');
 	const { vaultDirs } = plugin.settings;
+	const errors: string[] = [];
 
 	for (const [key, isEnabled] of Object.entries(vaultDirs)) {
 		if (!isEnabled) continue;
 
 		const srcDir = isImport ? path.join(dirPath, key) : path.join(obsidian, key);
 		const destination = isImport ? path.join(obsidian, key) : path.join(dirPath, key);
+
+		if (!(await fs.pathExists(srcDir))) continue;
 
 		try {
 			if (key === 'plugins') {
@@ -96,8 +140,11 @@ async function migrateVaultDirectories(
 			}
 		} catch (err) {
 			console.error(`Error copying ${key}:`, err);
+			errors.push(key);
 		}
 	}
+
+	return errors;
 }
 
 async function copyPluginDirectory(
@@ -142,9 +189,10 @@ async function migrateVaultJsonFiles(
 	app: App,
 	dirPath: string,
 	isImport = true
-): Promise<void> {
+): Promise<string[]> {
 	const obsidian = app.vault.adapter.getFullPath('.obsidian');
 	const { vaultFiles } = plugin.settings;
+	const errors: string[] = [];
 
 	for (const [key, isEnabled] of Object.entries(vaultFiles)) {
 		if (!isEnabled) continue;
@@ -156,34 +204,23 @@ async function migrateVaultJsonFiles(
 			? path.join(obsidian, `${key}.json`)
 			: path.join(dirPath, `${key}.json`);
 
+		if (!(await fs.pathExists(sourcePath))) continue;
+
 		try {
-			const sourceContent = await fs.readJson(sourcePath);
-			let destinationContent = {};
+			const sourceContent: unknown = await fs.readJson(sourcePath);
+			let destinationContent: unknown = {};
 
 			if (await fs.pathExists(destinationPath)) {
 				destinationContent = await fs.readJson(destinationPath);
 			}
 
-			let mergedContent;
-
-			// Handle arrays (like community-plugins.json) with additive merging
-			if (Array.isArray(sourceContent) && Array.isArray(destinationContent)) {
-				// Combine arrays and remove duplicates
-				mergedContent = [...new Set([...destinationContent, ...sourceContent])];
-			} else if (Array.isArray(sourceContent)) {
-				// Source is array, destination is not - use source
-				mergedContent = sourceContent;
-			} else if (Array.isArray(destinationContent)) {
-				// Destination is array, source is not - keep destination
-				mergedContent = destinationContent;
-			} else {
-				// Both are objects - merge normally
-				mergedContent = { ...destinationContent, ...sourceContent };
-			}
-
+			const mergedContent = deepMergeJson(destinationContent, sourceContent);
 			await fs.writeJson(destinationPath, mergedContent, { spaces: 2 });
 		} catch (error) {
 			console.error(`Error processing ${key}.json:`, error);
+			errors.push(`${key}.json`);
 		}
 	}
+
+	return errors;
 }

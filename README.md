@@ -118,10 +118,10 @@ Select which plugins you want to export.
 - All selected empty folders are moved to trash
 
 ## Copy text without markdown:
-- Copy selected text from your notes without any Markdown formatting
-- Removes all Markdown syntax: headings (#), bold (**), italic (*), code (`), links, images, etc.
-- Handles Obsidian-specific syntax: wiki links ([[...]]), embeds (![[...]]), block IDs (^abc)
-- Supports code blocks with 3-5 backticks
+- Copy selected text (or the entire note when nothing is selected) without any Markdown formatting
+- Removes Markdown syntax: headings (#), bold (**), italic (*), strikethrough (~~), highlights (== and colored highlights), inline code (`) including multi-line spans, links, images, and tables
+- Handles Obsidian-specific syntax: callouts (`> [!NOTE] Title` → `(NOTE) Title`), wiki links ([[...]]), embeds (![[...]]), comments (`%%...%%` → `[[...]]`), footnotes (`[^1]` → `¹`), and block IDs (^abc)
+- Supports code blocks with 3-5 backticks and labels them `code (<lang>)` when a language is specified
 - Especially useful for pasting into chat applications like Claude, avoiding extension conflicts that can cause freezing
 - **Recommended hotkey**: Ctrl+Shift+C (or Cmd+Shift+C on Mac)
 - Access via command palette: "Copy text without markdown"
