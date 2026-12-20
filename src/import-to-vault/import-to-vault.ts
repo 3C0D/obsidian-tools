@@ -1,9 +1,18 @@
 import * as path from 'path';
 import * as fs from 'fs-extra';
-import { App, Menu, MenuItem, Notice, TFolder } from 'obsidian';
+import { App, type EventRef, Menu, MenuItem, Notice, TFolder } from 'obsidian';
 import { getIncrementedFilePath } from '../move-ou-from-vault/copy-move-out-of-vault.ts';
 import { OutFromVaultConfirmModal } from '../move-ou-from-vault/out-of-vault-confirm_modal.ts';
 import { picker } from '../utils.ts';
+
+const IMPORT_COMMAND_IDS = [
+	'import-files-to-vault',
+	'import-directory-to-vault',
+	'copy-files-to-vault',
+	'copy-directory-to-vault'
+] as const;
+
+let importMenuEventRef: EventRef | null = null;
 
 export function addImportToVault(app: App): void {
 	this.addCommand({
@@ -38,7 +47,23 @@ export function addImportToVault(app: App): void {
 		}
 	});
 
-	this.registerEvent(app.workspace.on('file-menu', createMTVFolderMenu(app)));
+	if (!importMenuEventRef) {
+		importMenuEventRef = app.workspace.on('file-menu', createMTVFolderMenu(app));
+		this.registerEvent(importMenuEventRef);
+		this.register(() => {
+			importMenuEventRef = null;
+		});
+	}
+}
+
+export function removeImportToVault(app: App): void {
+	for (const id of IMPORT_COMMAND_IDS) {
+		app.commands.removeCommand(`obsidian-my-tools:${id}`);
+	}
+	if (importMenuEventRef) {
+		app.workspace.offref(importMenuEventRef);
+		importMenuEventRef = null;
+	}
 }
 
 export async function importToVault(

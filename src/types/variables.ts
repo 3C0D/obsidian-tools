@@ -3,14 +3,14 @@ import type Tools from '../main.ts';
 import type { ToggleElement, ToolsSettings } from 'obsidian-typings';
 import { registerDeleteFoldersByName } from '../delete-folders-by-name/delete-folders-by-name.ts';
 import { registerSearchFolders } from '../search-folders/search-folders.ts';
-import { addImportToVault } from '../import-to-vault/import-to-vault.ts';
+import { addImportToVault, removeImportToVault } from '../import-to-vault/import-to-vault.ts';
 import {
 	registerOutOfVault,
-	createMoveFilesMenuCallback
+	unregisterOutOfVault
 } from '../move-ou-from-vault/move-out-menus.ts';
 import {
 	addDeleteEmptyFolders,
-	createDeleteEmptyFoldersMenu
+	removeDeleteEmptyFolders
 } from '../delete-empty-folders/delete-empty-folders.ts';
 import { copyWithoutMarkdown } from '../copy-without-markdown/copy-without-markdown.ts';
 
@@ -37,14 +37,7 @@ export const settingsList: ToggleElement[] = [
 			if (value) {
 				addImportToVault.call(plugin, app);
 			} else {
-				const list = [
-					'obsidian-my-tools:move-files-to-vault',
-					'obsidian-my-tools:move-directory-to-vault',
-					'obsidian-my-tools:copy-files-to-vault',
-					'obsidian-my-tools:copy-directory-to-vault'
-				];
-
-				for (const command of list) app.commands.removeCommand(command);
+				removeImportToVault(app);
 			}
 		},
 		name: 'move/copy to vault'
@@ -59,12 +52,10 @@ export const settingsList: ToggleElement[] = [
 			if (value) {
 				registerOutOfVault.call(plugin, app);
 			} else {
-				app.workspace.off('file-menu', createMoveFilesMenuCallback(app));
-				app.workspace.off('files-menu', createMoveFilesMenuCallback(app));
-				app.commands.executeCommandById('app:reload');
+				unregisterOutOfVault(app);
 			}
 		},
-		name: 'move out from vault (when turned off a reload is done)'
+		name: 'move out from vault'
 	},
 	{
 		setting: 'delete-folders-by-name',
@@ -118,12 +109,10 @@ export const settingsList: ToggleElement[] = [
 			if (value) {
 				addDeleteEmptyFolders.call(plugin, app);
 			} else {
-				app.workspace.off('file-menu', createDeleteEmptyFoldersMenu(app));
-				app.commands.removeCommand('obsidian-my-tools:delete-empty-folders');
-				app.commands.executeCommandById('app:reload');
+				removeDeleteEmptyFolders(app);
 			}
 		},
-		name: 'delete empty folders (when turned off a reload is done)'
+		name: 'delete empty folders'
 	},
 	{
 		setting: 'copy-without-markdown',

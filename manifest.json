@@ -6,5 +6,5 @@
 	"description": "tools",
 	"author": "3C0D",
 	"authorUrl": "https://github.com/3C0D/obsidian-tools",
-	"isDesktopOnly": false
+	"isDesktopOnly": true
 }

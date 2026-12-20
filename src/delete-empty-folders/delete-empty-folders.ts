@@ -1,5 +1,7 @@
-import { App, Menu, MenuItem, Notice, TFolder } from 'obsidian';
+import { App, type EventRef, Menu, MenuItem, Notice, TFolder } from 'obsidian';
 import { DeleteEmptyFoldersModal } from './delete-empty-folders-modal.ts';
+
+let deleteEmptyFoldersEventRef: EventRef | null = null;
 
 /**
  * Add delete empty folders functionality to the plugin
@@ -15,7 +17,24 @@ export function addDeleteEmptyFolders(app: App): void {
 	});
 
 	// Register context menu for folders
-	this.registerEvent(app.workspace.on('file-menu', createDeleteEmptyFoldersMenu(app)));
+	if (!deleteEmptyFoldersEventRef) {
+		deleteEmptyFoldersEventRef = app.workspace.on(
+			'file-menu',
+			createDeleteEmptyFoldersMenu(app)
+		);
+		this.registerEvent(deleteEmptyFoldersEventRef);
+		this.register(() => {
+			deleteEmptyFoldersEventRef = null;
+		});
+	}
+}
+
+export function removeDeleteEmptyFolders(app: App): void {
+	app.commands.removeCommand('obsidian-my-tools:delete-empty-folders');
+	if (deleteEmptyFoldersEventRef) {
+		app.workspace.offref(deleteEmptyFoldersEventRef);
+		deleteEmptyFoldersEventRef = null;
+	}
 }
 
 /**
@@ -114,12 +133,16 @@ function findEmptyFolders(folder: TFolder): TFolder[] {
  * @param folders - Array of folders to delete
  */
 async function deleteSelectedFolders(app: App, folders: TFolder[]): Promise<void> {
+	// Sort folders by path length (shortest first)
+	// to delete parent folders before children
+	const sortedFolders = [...folders].sort((a, b) => a.path.length - b.path.length);
+
 	let successCount = 0;
 	let skippedCount = 0;
 
-	for (const folder of folders) {
+	for (const folder of sortedFolders) {
 		try {
-			await app.vault.delete(folder);
+			await app.vault.trash(folder, true);
 			successCount++;
 		} catch (error) {
 			// Silently ignore errors - this happens when a parent folder was already deleted

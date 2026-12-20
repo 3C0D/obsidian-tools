@@ -2,8 +2,12 @@ import * as path from 'path';
 import * as fs from 'fs-extra';
 import { App, Modal, Setting } from 'obsidian';
 import type Tools from './main.ts';
-import type { ConfirmCallback } from './types/global.js';
 import { PluginSelectionModal } from './plugin-selection-modal.ts';
+
+export interface MigrateModalResult {
+	confirmed: boolean;
+	selectedPluginIds: string[] | null;
+}
 
 export async function openMigrateModal(
 	plugin: Tools,
@@ -11,19 +15,21 @@ export async function openMigrateModal(
 	dirPath: string,
 	message: string,
 	isImport: boolean
-): Promise<boolean> {
+): Promise<MigrateModalResult> {
 	return new Promise((resolve) => {
 		new MigrateModal(plugin, app, dirPath, message, resolve, isImport).open();
 	});
 }
 
 class MigrateModal extends Modal {
+	private selectedPluginIds: string[] | null = null;
+
 	constructor(
 		public plugin: Tools,
 		app: App,
 		public dirPath: string,
 		public message: string,
-		public callback: ConfirmCallback,
+		public callback: (result: MigrateModalResult) => void,
 		public isImport: boolean
 	) {
 		super(app);
@@ -65,13 +71,19 @@ class MigrateModal extends Modal {
 				btn.setButtonText('Confirm')
 					.setCta()
 					.onClick(() => {
-						this.callback(true);
+						this.callback({
+							confirmed: true,
+							selectedPluginIds: this.selectedPluginIds
+						});
 						this.close();
 					});
 			})
 			.addButton((btn) =>
 				btn.setButtonText('Cancel').onClick(() => {
-					this.callback(false);
+					this.callback({
+						confirmed: false,
+						selectedPluginIds: null
+					});
 					this.close();
 				})
 			);
@@ -345,6 +357,7 @@ class MigrateModal extends Modal {
 			pluginsPath,
 			this.isImport,
 			(selectedPlugins) => {
+				this.selectedPluginIds = selectedPlugins;
 				// Store selected plugins in settings
 				this.plugin.settings.selectedPlugins = {};
 				selectedPlugins.forEach((pluginId) => {

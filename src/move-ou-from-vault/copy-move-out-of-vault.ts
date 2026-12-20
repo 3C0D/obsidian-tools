@@ -54,7 +54,9 @@ export async function moveOutOfVault(
 
 async function hasResolvedLinks(app: App, file: TFile | TFolder): Promise<TFile[]> {
 	if (file instanceof TFolder) return [];
-	const fileLinks: Record<string, number> = app.metadataCache.resolvedLinks[file.path];
+	const fileLinks: Record<string, number> | undefined =
+		app.metadataCache.resolvedLinks[file.path];
+	if (!fileLinks) return [];
 	const paths = Object.keys(fileLinks);
 	if (!paths.length) return [];
 

@@ -1,13 +1,27 @@
-import { App, Menu, MenuItem, TFile, TFolder } from 'obsidian';
+import { App, type EventRef, Menu, MenuItem, TFile, TFolder } from 'obsidian';
 import { moveOutOfVault } from './copy-move-out-of-vault.ts';
 
+let moveOutEventRefs: EventRef[] = [];
+
 export function registerOutOfVault(app: App): void {
-	this.registerEvent(
-		this.app.workspace.on('file-menu', createMoveFilesMenuCallback(app))
-	);
-	this.registerEvent(
-		this.app.workspace.on('files-menu', createMoveFilesMenuCallback(app))
-	);
+	if (moveOutEventRefs.length > 0) return;
+
+	const callback = createMoveFilesMenuCallback(app);
+	const fileMenuRef = this.app.workspace.on('file-menu', callback);
+	const filesMenuRef = this.app.workspace.on('files-menu', callback);
+	this.registerEvent(fileMenuRef);
+	this.registerEvent(filesMenuRef);
+	this.register(() => {
+		moveOutEventRefs = [];
+	});
+	moveOutEventRefs = [fileMenuRef, filesMenuRef];
+}
+
+export function unregisterOutOfVault(app: App): void {
+	for (const ref of moveOutEventRefs) {
+		app.workspace.offref(ref);
+	}
+	moveOutEventRefs = [];
 }
 
 export function createMoveFilesMenuCallback(app: App) {

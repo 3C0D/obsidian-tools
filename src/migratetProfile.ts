@@ -26,9 +26,15 @@ export async function migrateProfile(
 			isImport
 		);
 
-		if (res) {
+		if (res.confirmed) {
 			await Promise.all([
-				migrateVaultDirectories(plugin, app, sourceOrDest, isImport),
+				migrateVaultDirectories(
+					plugin,
+					app,
+					sourceOrDest,
+					isImport,
+					res.selectedPluginIds
+				),
 				migrateVaultJsonFiles(plugin, app, sourceOrDest, isImport)
 			]);
 
@@ -68,7 +74,8 @@ async function migrateVaultDirectories(
 	plugin: Tools,
 	app: App,
 	dirPath: string,
-	isImport = true
+	isImport = true,
+	selectedPluginIds: string[] | null = null
 ): Promise<void> {
 	const obsidian = app.vault.adapter.getFullPath('.obsidian');
 	const { vaultDirs } = plugin.settings;
@@ -81,7 +88,9 @@ async function migrateVaultDirectories(
 
 		try {
 			if (key === 'plugins') {
-				await copyPluginDirectory(srcDir, destination);
+				const allowedIds =
+					selectedPluginIds !== null ? new Set(selectedPluginIds) : null;
+				await copyPluginDirectory(srcDir, destination, allowedIds, true);
 			} else {
 				await fs.copy(srcDir, destination);
 			}
@@ -91,7 +100,12 @@ async function migrateVaultDirectories(
 	}
 }
 
-async function copyPluginDirectory(src: string, dest: string): Promise<void> {
+async function copyPluginDirectory(
+	src: string,
+	dest: string,
+	allowedPluginIds: Set<string> | null = null,
+	isPluginsRoot = false
+): Promise<void> {
 	await fs.ensureDir(dest);
 	const files = await fs.readdir(src);
 
@@ -101,7 +115,22 @@ async function copyPluginDirectory(src: string, dest: string): Promise<void> {
 		const fileStats = await fs.stat(srcPath);
 
 		if (fileStats.isDirectory() && file !== 'node_modules') {
-			await copyPluginDirectory(srcPath, destPath);
+			if (isPluginsRoot && allowedPluginIds !== null) {
+				let pluginId = file;
+				const manifestPath = path.join(srcPath, 'manifest.json');
+				if (await fs.pathExists(manifestPath)) {
+					try {
+						const manifest = await fs.readJson(manifestPath);
+						pluginId = manifest.id || file;
+					} catch {
+						// Fallback to directory name if manifest.json cannot be parsed
+					}
+				}
+				if (!allowedPluginIds.has(pluginId) && !allowedPluginIds.has(file)) {
+					continue;
+				}
+			}
+			await copyPluginDirectory(srcPath, destPath, null, false);
 		} else if (fileStats.isFile()) {
 			await fs.copy(srcPath, destPath);
 		}
