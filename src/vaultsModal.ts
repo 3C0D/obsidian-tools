@@ -1,6 +1,6 @@
 import { Modal, App, Setting } from 'obsidian';
+import { getNodePath } from './desktop-node.ts';
 import { getVaultPaths } from './utils.ts';
-import * as path from 'path';
 
 export class VaultChooser extends Modal {
 	result: string;
@@ -25,7 +25,7 @@ export class VaultChooser extends Modal {
 			text: 'Click on a vault to select it, or choose from explorer.'
 		});
 
-		// Ajouter du CSS pour les éléments cliquables
+		// Add CSS for clickable items
 		contentEl.createEl('style', {
 			text: `
             .clickable-setting {
@@ -59,6 +59,7 @@ export class VaultChooser extends Modal {
 	}
 
 	createVaultButtons(El: HTMLElement, _path: string): void {
+		const path = getNodePath();
 		const vaultDir: string = path.dirname(_path);
 		const vaultName: string = path.basename(_path);
 
@@ -70,15 +71,17 @@ export class VaultChooser extends Modal {
 					.setCta()
 					.setIcon('checkmark')
 					.onClick(() => {
+						this.close();
 						this.onSubmit(_path);
 					});
 			});
 
-		// Rendre toute la ligne cliquable
+		// Make the entire row clickable
 		setting.settingEl.addClass('clickable-setting');
 		setting.settingEl.addEventListener('click', (e) => {
-			// Éviter de déclencher si on clique déjà sur le bouton
+			// Avoid triggering if the button itself was clicked
 			if (!(e.target as HTMLElement).closest('.setting-item-control')) {
+				this.close();
 				this.onSubmit(_path);
 			}
 		});

@@ -27,15 +27,15 @@ A comprehensive system for transferring vault configurations between different O
 
 **Import Process**: Source Vault → Current Vault
 - Select a source vault from detected Obsidian installations or browse manually
-- Review detected configurations with smart conflict analysis
-- Choose specific plugins with full conflict information
-- Safe transfer with automatic backup of conflicted items
+- Review detected configurations with explicit no-undo overwrite warnings
+- Choose plugin **code** and **`data.json`** files independently per plugin (with QPS-style toolbar toggles)
+- Explicit confirmation dialog before overwriting any development plugin (`node_modules`)
 
 **Export Process**: Current Vault → Destination Vault
 - Select destination vault from available installations
 - Analyze potential conflicts at destination
-- Export selected configurations with safety checks
-- Preserve development work with dev plugin detection
+- Choose plugin **code** and **`data.json`** files independently with safety checks
+- Preserve development work with dev plugin detection and explicit overwrite confirmation
 
 ### 🛠️ Advanced Plugin Management
 
@@ -87,17 +87,16 @@ Select which plugins you want to export.
 - 📊 **Version comparison**: Clear source vs destination version display
 - 🏷️ **Plugin types**: "Dev plugin" labels for development installations
 
-## Move/Copy File(s)/Dir(s) out of Vault[^2][^3]:
-- With options to replace or increment existing file(s)/dir(s) and to copy resolved links at the same time (md, jpg...).
+## Transfer out of Vault[^2][^3]:
+- Single context menu entry (`Transfer out of Vault`) for files, folders, or multi-selections.
+- Send to an external OS folder or directly to another registered Obsidian vault (root or subfolder).
+- Toggle **Copy / Move** directly in the confirmation modal, optionally include resolved links (`md`, `jpg`, ...), and choose **Overwrite** or **Increment** on name conflicts.
+- Remembered toggle to open the destination folder in your OS file manager after export.
 
-## Import to folder:
-- Move/Copy File(s)/Dir(s) To Vault or folder (folder context menu) with options to replace or increment existing file(s)/dir(s)
-- You can find the menu on folders
-- You can use the added vault switcher context menu to import to root.
-- Or the command Move/Copy File(s)/Dir(s) To Vault in palette.
-
-## Root context menu on vault switcher:
-- Inspired on Root Folder Context Menu plugin, you can have the file context menu of the vault root folder on the vault switcher.
+## Import to Vault / folder:
+- Single command (`Import to Vault`) and single folder context menu entry (`Import to folder`).
+- Pick files or folders from your computer or from another registered Obsidian vault.
+- Toggle **Copy / Move** directly in the confirmation modal, choose **Overwrite** or **Increment** on name conflicts, and automatically strips invalid Obsidian characters (`#`, `^`, `[`, `]`, `|`) from imported names.
 
 ## Delete folders by name:
 - Delete all folders with the same name across your vault
@@ -109,7 +108,7 @@ Select which plugins you want to export.
 ## Search folders:
 - Find all folders with the same name across your vault
 - Shows folder content information (empty or number of files/subfolders)
-- Double-click on a folder to reveal it in the explorer
+- Click or press Enter on a folder to reveal the File Explorer pane and highlight it
 
 ## Delete empty folders:
 - Recursively find and delete all empty folders in your vault or within a specific folder
@@ -119,17 +118,18 @@ Select which plugins you want to export.
 - All selected empty folders are moved to trash
 
 ## Copy text without markdown:
-- Copy selected text from your notes without any Markdown formatting
-- Removes all Markdown syntax: headings (#), bold (**), italic (*), code (`), links, images, etc.
-- Handles Obsidian-specific syntax: wiki links ([[...]]), embeds (![[...]]), block IDs (^abc)
-- Supports code blocks with 3-5 backticks
+- Copy selected text (or the entire note when nothing is selected) without any Markdown formatting
+- Removes Markdown syntax: headings (#), bold (**), italic (*), strikethrough (~~), highlights (== and colored highlights), inline code (`) including multi-line spans, links, images, and tables
+- Handles Obsidian-specific syntax: callouts (`> [!NOTE] Title` → `(NOTE) Title`), wiki links ([[...]]), embeds (![[...]]), comments (`%%...%%` → `[[...]]`), footnotes (`[^1]` → `¹`), and block IDs (^abc)
+- Supports code blocks with 3-5 backticks and labels them `code (<lang>)` when a language is specified
 - Especially useful for pasting into chat applications like Claude, avoiding extension conflicts that can cause freezing
 - **Recommended hotkey**: Ctrl+Shift+C (or Cmd+Shift+C on Mac)
 - Access via command palette: "Copy text without markdown"
 
 ## Additional features
-- ~~Search from directory~~ (Now native in Obsidian)
-- Each part of the plugin can be disabled in settings.
+- Each part of the plugin can be disabled in settings (with dual support for Obsidian 1.13+ searchable declarative settings and legacy `display()` on older versions).
+- Includes a setting to toggle opening the destination folder automatically after export (desktop only).
+- **Mobile & Desktop support (`isDesktopOnly: false`)**: `Copy text without markdown`, `Delete empty folders`, `Delete folders by name`, and `Search folders` work on both mobile and desktop. Disk and cross-vault tools (`Import to Vault`, `Transfer out of Vault`, `Import/Export vault profile`) load Node.js/Electron APIs lazily on desktop only and are hidden on mobile.
 
 [^1]: For developpers, copying plugins won't copy node-modules folders, so cloned repo will be copied super fast.
 [^2]: You can select several files holding alt.

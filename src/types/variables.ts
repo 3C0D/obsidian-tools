@@ -1,36 +1,33 @@
 import { App } from 'obsidian';
 import type Tools from '../main.ts';
 import type { ToggleElement, ToolsSettings } from 'obsidian-typings';
-import { registerVaultContextMenu, uninstaller } from '../vaultContextMenu.ts';
 import { registerDeleteFoldersByName } from '../delete-folders-by-name/delete-folders-by-name.ts';
 import { registerSearchFolders } from '../search-folders/search-folders.ts';
-import { addImportToVault } from '../import-to-vault/import-to-vault.ts';
+import { addImportToVault, removeImportToVault } from '../import-to-vault/import-to-vault.ts';
 import {
 	registerOutOfVault,
-	createMoveFilesMenuCallback
+	unregisterOutOfVault
 } from '../move-ou-from-vault/move-out-menus.ts';
 import {
 	addDeleteEmptyFolders,
-	createDeleteEmptyFoldersMenu
+	removeDeleteEmptyFolders
 } from '../delete-empty-folders/delete-empty-folders.ts';
 import { copyWithoutMarkdown } from '../copy-without-markdown/copy-without-markdown.ts';
 
 export const DEFAULT_SETTINGS: Readonly<ToolsSettings> = {
 	'move-out-from-vault': true,
 	'import-to-vault': true,
-	'search-from-directory': false, // Now native in Obsidian
-	'vault-context-menu': true,
 	'delete-folders-by-name': true,
 	'search-folders': true,
 	'delete-empty-folders': true,
 	'copy-without-markdown': true,
 	vaultDirs: {},
 	vaultFiles: {},
-	selectedPlugins: {}
+	selectedPlugins: {},
+	openFolderAfterExport: true
 };
 
 export const settingsList: ToggleElement[] = [
-	// Search from directory is now native in Obsidian
 	{
 		setting: 'import-to-vault',
 		callback: async function (
@@ -41,17 +38,12 @@ export const settingsList: ToggleElement[] = [
 			if (value) {
 				addImportToVault.call(plugin, app);
 			} else {
-				const list = [
-					'obsidian-my-tools:move-files-to-vault',
-					'obsidian-my-tools:move-directory-to-vault',
-					'obsidian-my-tools:copy-files-to-vault',
-					'obsidian-my-tools:copy-directory-to-vault'
-				];
-
-				for (const command of list) app.commands.removeCommand(command);
+				removeImportToVault(app);
 			}
 		},
-		name: 'move/copy to vault'
+		name: 'Import to vault / folder',
+		desc: 'Copy or move files and folders from your computer or another vault, sanitizing invalid Obsidian characters.',
+		desktopOnly: true
 	},
 	{
 		setting: 'move-out-from-vault',
@@ -63,28 +55,12 @@ export const settingsList: ToggleElement[] = [
 			if (value) {
 				registerOutOfVault.call(plugin, app);
 			} else {
-				app.workspace.off('file-menu', createMoveFilesMenuCallback(app));
-				app.workspace.off('files-menu', createMoveFilesMenuCallback(app));
-				app.commands.executeCommandById('app:reload');
+				unregisterOutOfVault(app);
 			}
 		},
-		name: 'move out from vault (when turned off a reload is done)'
-	},
-	{
-		setting: 'vault-context-menu',
-		callback: async function (
-			app: App,
-			plugin: Tools,
-			value: boolean
-		): Promise<void> {
-			if (value) {
-				registerVaultContextMenu.call(plugin);
-			} else {
-				uninstaller();
-			}
-		},
-		name: 'root context menu',
-		desc: "⚠️ Note: If you have the 'Root Folder Context Menu' plugin installed, consider disabling it to avoid conflicts. After disabling the conflicting plugin, you may need to toggle this setting OFF then ON again to restore the menu. Obsidian Tools provides the same functionality with a menu adapted to Obsidian Tools features."
+		name: 'Transfer out of vault',
+		desc: 'Copy or move selected files and folders to an external folder or another Obsidian vault, optionally including linked files.',
+		desktopOnly: true
 	},
 	{
 		setting: 'delete-folders-by-name',
@@ -105,7 +81,8 @@ export const settingsList: ToggleElement[] = [
 				app.commands.removeCommand('obsidian-my-tools:delete-folders-by-name');
 			}
 		},
-		name: 'delete folders by name'
+		name: 'Delete folders by name',
+		desc: 'Find and move to trash all folders sharing a chosen name across the vault.'
 	},
 	{
 		setting: 'search-folders',
@@ -126,7 +103,8 @@ export const settingsList: ToggleElement[] = [
 				app.commands.removeCommand('obsidian-my-tools:search-folders');
 			}
 		},
-		name: 'search folders'
+		name: 'Search folders',
+		desc: 'Group duplicate folder names with item counts and reveal any match in the File Explorer.'
 	},
 	{
 		setting: 'delete-empty-folders',
@@ -138,12 +116,11 @@ export const settingsList: ToggleElement[] = [
 			if (value) {
 				addDeleteEmptyFolders.call(plugin, app);
 			} else {
-				app.workspace.off('file-menu', createDeleteEmptyFoldersMenu(app));
-				app.commands.removeCommand('obsidian-my-tools:delete-empty-folders');
-				app.commands.executeCommandById('app:reload');
+				removeDeleteEmptyFolders(app);
 			}
 		},
-		name: 'delete empty folders (when turned off a reload is done)'
+		name: 'Delete empty folders',
+		desc: 'Recursively find empty folders in the vault or a selected directory and move them to trash.'
 	},
 	{
 		setting: 'copy-without-markdown',
@@ -153,7 +130,7 @@ export const settingsList: ToggleElement[] = [
 			value: boolean
 		): Promise<void> {
 			if (value) {
-				// Enregistrer la commande
+				// Register the command
 				plugin.addCommand({
 					id: 'copy-without-markdown',
 					name: 'Copy text without markdown',
@@ -162,10 +139,11 @@ export const settingsList: ToggleElement[] = [
 					}
 				});
 			} else {
-				// Supprimer la commande
+				// Remove the command
 				app.commands.removeCommand('obsidian-my-tools:copy-without-markdown');
 			}
 		},
-		name: 'copy text without markdown'
+		name: 'Copy text without markdown',
+		desc: 'Copy the selection (or full note) as plain text stripped of Markdown and Obsidian syntax.'
 	}
 ];

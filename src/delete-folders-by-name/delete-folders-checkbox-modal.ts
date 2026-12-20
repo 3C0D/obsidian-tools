@@ -33,7 +33,11 @@ export class DeleteFoldersCheckboxModal extends Modal {
 		contentEl.createEl('h2', { text: 'Delete Folders Confirmation' });
 
 		const warningEl = contentEl.createEl('p');
-		warningEl.innerHTML = `<strong style="color: red;">⚠️ Warning:</strong> You are about to delete folders named "<strong>${this.folderName}</strong>"`;
+		const warningLabel = warningEl.createEl('strong', { text: '⚠️ Warning:' });
+		warningLabel.style.color = 'red';
+		warningEl.appendText(' You are about to delete folders named "');
+		warningEl.createEl('strong', { text: this.folderName });
+		warningEl.appendText('"');
 
 		contentEl.createEl('p', {
 			text: 'Select the folders you want to delete. All selected folders will be moved to trash.'

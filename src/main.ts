@@ -1,9 +1,8 @@
-import { Plugin } from 'obsidian';
+import { Platform, Plugin } from 'obsidian';
 import { ToolsSettingTab } from './settings.ts';
 import { DEFAULT_SETTINGS } from './types/variables.ts';
 import { showVaultChooserModal } from './utils.ts';
 import type { ToolsSettings } from 'obsidian-typings';
-import { registerVaultContextMenu } from './vaultContextMenu.ts';
 import { registerOutOfVault } from './move-ou-from-vault/move-out-menus.ts';
 import { addImportToVault } from './import-to-vault/import-to-vault.ts';
 import { registerDeleteFoldersByName } from './delete-folders-by-name/delete-folders-by-name.ts';
@@ -31,18 +30,14 @@ export default class Tools extends Plugin {
 	}
 
 	private initializeFeaturesBasedOnSettings(): void {
-		if (this.settings['move-out-from-vault']) {
-			registerOutOfVault.call(this, this.app);
-		}
+		if (!Platform.isMobile) {
+			if (this.settings['move-out-from-vault']) {
+				registerOutOfVault.call(this, this.app);
+			}
 
-		if (this.settings['import-to-vault']) {
-			addImportToVault.call(this, this.app);
-		}
-
-		// Search from directory is now native in Obsidian
-
-		if (this.settings['vault-context-menu']) {
-			this.app.workspace.onLayoutReady(registerVaultContextMenu.bind(this));
+			if (this.settings['import-to-vault']) {
+				addImportToVault.call(this, this.app);
+			}
 		}
 
 		// Register the delete folders by name command if enabled
@@ -81,7 +76,9 @@ export default class Tools extends Plugin {
 	}
 
 	private registerPluginCommands(): void {
-		// Always register these core commands
+		if (Platform.isMobile) return;
+
+		// Always register these desktop-only core commands
 		this.addCommand({
 			id: 'import-vault-profile',
 			name: 'Import vault profile',

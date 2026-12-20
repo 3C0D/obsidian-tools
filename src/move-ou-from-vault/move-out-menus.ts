@@ -1,35 +1,60 @@
-import { App, Menu, MenuItem, TFile, TFolder } from 'obsidian';
+import {
+	App,
+	type EventRef,
+	Menu,
+	MenuItem,
+	TAbstractFile,
+	TFile,
+	TFolder
+} from 'obsidian';
+import type Tools from '../main.ts';
 import { moveOutOfVault } from './copy-move-out-of-vault.ts';
 
-export function registerOutOfVault(app: App): void {
-	this.registerEvent(
-		this.app.workspace.on('file-menu', createMoveFilesMenuCallback(app))
-	);
-	this.registerEvent(
-		this.app.workspace.on('files-menu', createMoveFilesMenuCallback(app))
-	);
+let moveOutEventRefs: EventRef[] = [];
+
+export function registerOutOfVault(this: Tools, app: App): void {
+	if (moveOutEventRefs.length > 0) return;
+
+	const fileMenuRef = this.app.workspace.on('file-menu', (menu, file) => {
+		handleMoveFilesMenu(this, app, menu, [file]);
+	});
+	const filesMenuRef = this.app.workspace.on('files-menu', (menu, files) => {
+		handleMoveFilesMenu(this, app, menu, files);
+	});
+	this.registerEvent(fileMenuRef);
+	this.registerEvent(filesMenuRef);
+	this.register(() => {
+		moveOutEventRefs = [];
+	});
+	moveOutEventRefs = [fileMenuRef, filesMenuRef];
 }
 
-export function createMoveFilesMenuCallback(app: App) {
-	return (menu: Menu, files: TFile | TFolder | (TFile | TFolder)[]): void => {
-		const fileArray = Array.isArray(files) ? files : [files];
+export function unregisterOutOfVault(app: App): void {
+	for (const ref of moveOutEventRefs) {
+		app.workspace.offref(ref);
+	}
+	moveOutEventRefs = [];
+}
 
-		if (fileArray.length === 1 && fileArray[0].path === '/') return; //vauult switcher contextmenu
+function handleMoveFilesMenu(
+	plugin: Tools,
+	app: App,
+	menu: Menu,
+	files: TAbstractFile[]
+): void {
+	const fileArray = files.filter(
+		(file): file is TFile | TFolder => file instanceof TFile || file instanceof TFolder
+	);
+	if (fileArray.length === 0) return;
+	if (fileArray.length === 1 && fileArray[0].path === '/') return;
 
-		menu.addSeparator();
+	menu.addSeparator();
 
-		addMenuItem(menu, {
-			title: 'Copy out from Vault',
-			icon: 'copy',
-			callback: async () => await moveOutOfVault(app, fileArray, 'copy')
-		});
-
-		addMenuItem(menu, {
-			title: 'Move out from Vault',
-			icon: 'scissors',
-			callback: async () => await moveOutOfVault(app, fileArray, 'move')
-		});
-	};
+	addMenuItem(menu, {
+		title: 'Transfer out of Vault',
+		icon: 'folder-output',
+		callback: async () => await moveOutOfVault(plugin, app, fileArray)
+	});
 }
 
 interface MenuItemOptions {

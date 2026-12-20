@@ -5,8 +5,6 @@ declare module 'obsidian-typings' {
 	interface toToggle {
 		'move-out-from-vault': boolean;
 		'import-to-vault': boolean;
-		'search-from-directory': boolean; // Kept for backward compatibility, now native in Obsidian
-		'vault-context-menu': boolean;
 		'delete-folders-by-name': boolean;
 		'search-folders': boolean;
 		'delete-empty-folders': boolean;
@@ -17,6 +15,7 @@ declare module 'obsidian-typings' {
 		vaultDirs: Record<string, boolean>;
 		vaultFiles: Record<string, boolean>;
 		selectedPlugins: Record<string, boolean>;
+		openFolderAfterExport: boolean;
 	}
 
 	interface ToggleElement {
@@ -24,6 +23,7 @@ declare module 'obsidian-typings' {
 		callback: (app: App, plugin: Tools, value: boolean) => Promise<void>;
 		name: string;
 		desc?: string;
+		desktopOnly?: boolean;
 	}
 }
 
