@@ -14,6 +14,7 @@ interface ElectronDialogLike {
 	showOpenDialog: (options: {
 		title: string;
 		properties: string[];
+		defaultPath?: string;
 	}) => Promise<OpenDialogResult>;
 }
 
@@ -57,7 +58,8 @@ function getElectronRemote(): ElectronRemoteLike | null {
 
 export async function picker(
 	message: string,
-	properties: string[]
+	properties: string[],
+	defaultPath?: string
 ): Promise<string | string[] | undefined> {
 	const dialog = getElectronRemote()?.dialog;
 	if (!dialog?.showOpenDialog) {
@@ -68,7 +70,8 @@ export async function picker(
 
 	const result = await dialog.showOpenDialog({
 		title: message,
-		properties
+		properties,
+		...(defaultPath ? { defaultPath } : {})
 	});
 	if (result.canceled || !result.filePaths.length) return;
 	if (properties.includes('multiSelections')) return result.filePaths;

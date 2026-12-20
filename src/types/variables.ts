@@ -23,7 +23,8 @@ export const DEFAULT_SETTINGS: Readonly<ToolsSettings> = {
 	'copy-without-markdown': true,
 	vaultDirs: {},
 	vaultFiles: {},
-	selectedPlugins: {}
+	selectedPlugins: {},
+	openFolderAfterExport: true
 };
 
 export const settingsList: ToggleElement[] = [

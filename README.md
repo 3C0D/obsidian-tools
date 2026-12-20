@@ -87,13 +87,16 @@ Select which plugins you want to export.
 - 📊 **Version comparison**: Clear source vs destination version display
 - 🏷️ **Plugin types**: "Dev plugin" labels for development installations
 
-## Move/Copy File(s)/Dir(s) out of Vault[^2][^3]:
-- With options to replace or increment existing file(s)/dir(s) and to copy resolved links at the same time (md, jpg...).
+## Transfer out of Vault[^2][^3]:
+- Single context menu entry (`Transfer out of Vault`) for files, folders, or multi-selections.
+- Send to an external OS folder or directly to another registered Obsidian vault (root or subfolder).
+- Toggle **Copy / Move** directly in the confirmation modal, optionally include resolved links (`md`, `jpg`, ...), and choose **Overwrite** or **Increment** on name conflicts.
+- Remembered toggle to open the destination folder in your OS file manager after export.
 
-## Import to folder:
-- Move/Copy File(s)/Dir(s) To Vault or folder (folder context menu) with options to replace or increment existing file(s)/dir(s)
-- You can find the menu on folders
-- Or the command Move/Copy File(s)/Dir(s) To Vault in palette.
+## Import to Vault / folder:
+- Single command (`Import to Vault`) and single folder context menu entry (`Import to folder`).
+- Pick files or folders from your computer or from another registered Obsidian vault.
+- Toggle **Copy / Move** directly in the confirmation modal, choose **Overwrite** or **Increment** on name conflicts, and automatically strips invalid Obsidian characters (`#`, `^`, `[`, `]`, `|`) from imported names.
 
 ## Delete folders by name:
 - Delete all folders with the same name across your vault

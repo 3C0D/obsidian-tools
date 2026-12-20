@@ -15,6 +15,7 @@ declare module 'obsidian-typings' {
 		vaultDirs: Record<string, boolean>;
 		vaultFiles: Record<string, boolean>;
 		selectedPlugins: Record<string, boolean>;
+		openFolderAfterExport: boolean;
 	}
 
 	interface ToggleElement {

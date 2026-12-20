@@ -1,49 +1,25 @@
 import * as path from 'path';
 import * as fs from 'fs-extra';
-import { App, type EventRef, Menu, MenuItem, Notice, TFolder } from 'obsidian';
+import { App, type EventRef, Menu, Notice, TFolder } from 'obsidian';
+import type Tools from '../main.ts';
 import { getIncrementedFilePath } from '../move-ou-from-vault/copy-move-out-of-vault.ts';
-import { OutFromVaultConfirmModal } from '../move-ou-from-vault/out-of-vault-confirm_modal.ts';
+import {
+	openImportSourceModal,
+	openTransferConfirmModal
+} from '../common/transfer-modals.ts';
 import { picker } from '../utils.ts';
 
-const IMPORT_COMMAND_IDS = [
-	'import-files-to-vault',
-	'import-directory-to-vault',
-	'copy-files-to-vault',
-	'copy-directory-to-vault'
-] as const;
+const IMPORT_COMMAND_IDS = ['import-to-vault'] as const;
+const INVALID_OBSIDIAN_CHARS = /[#^\[\]|]/g;
 
 let importMenuEventRef: EventRef | null = null;
 
-export function addImportToVault(app: App): void {
+export function addImportToVault(this: Tools, app: App): void {
 	this.addCommand({
-		id: 'import-files-to-vault',
-		name: 'Import file(s) to Vault',
+		id: 'import-to-vault',
+		name: 'Import to Vault',
 		callback: async () => {
-			await importToVault(app, false, true);
-		}
-	});
-
-	this.addCommand({
-		id: 'import-directory-to-vault',
-		name: 'Import directory to Vault',
-		callback: async () => {
-			await importToVault(app, true, true);
-		}
-	});
-
-	this.addCommand({
-		id: 'copy-files-to-vault',
-		name: 'Copy file(s) to Vault',
-		callback: async () => {
-			await importToVault(app, false, false);
-		}
-	});
-
-	this.addCommand({
-		id: 'copy-directory-to-vault',
-		name: 'Copy directory to Vault',
-		callback: async () => {
-			await importToVault(app, true, false);
+			await importToVault(app);
 		}
 	});
 
@@ -66,42 +42,103 @@ export function removeImportToVault(app: App): void {
 	}
 }
 
-export async function importToVault(
-	app: App,
-	directory: boolean,
-	move: boolean,
-	postPath?: string
-): Promise<void> {
-	const vaultPath = app.vault.adapter.basePath;
-	const destinationPath = postPath ? path.join(vaultPath, postPath) : vaultPath;
+function sanitizeObsidianName(name: string, isDirectory: boolean): string {
+	const parsed = isDirectory ? { name, ext: '' } : path.parse(name);
+	const cleanedBase = parsed.name
+		.replace(INVALID_OBSIDIAN_CHARS, '')
+		.replace(/\s+/g, ' ')
+		.trim();
+	const safeBase = cleanedBase || 'untitled';
+	return `${safeBase}${parsed.ext}`;
+}
 
-	const msg = `Choose ${directory ? 'dir(s)' : 'file(s)'} to import`;
+export async function importToVault(app: App, postPath?: string): Promise<void> {
+	const sourceChoice = await openImportSourceModal(app);
+	if (!sourceChoice) return;
+
+	const isDirectory = sourceChoice.kind === 'folders';
+	const msg = `Choose ${isDirectory ? 'folder(s)' : 'file(s)'} to import`;
 	const selectedPaths = (await picker(
 		msg,
-		directory ? ['openDirectory', 'multiSelections'] : ['openFile', 'multiSelections']
-	)) as string[];
+		isDirectory
+			? ['openDirectory', 'multiSelections']
+			: ['openFile', 'multiSelections'],
+		sourceChoice.defaultPath
+	)) as string[] | undefined;
 
 	if (!selectedPaths || !selectedPaths.length) return;
 
-	let runModal = false;
-	const existingFiles: string[] = [];
+	const vaultPath = app.vault.adapter.basePath;
+	const destinationPath = postPath ? path.join(vaultPath, postPath) : vaultPath;
+	const destinationLabel = postPath && postPath !== '/' ? postPath : 'Vault root';
 
-	for (const p of selectedPaths) {
-		const fileName = path.basename(p);
-		const destination = path.join(destinationPath, fileName);
-		if (await fs.pathExists(destination)) {
-			runModal = true;
-			existingFiles.push(fileName);
+	const conflictingNames: string[] = [];
+	for (const srcPath of selectedPaths) {
+		const rawName = path.basename(srcPath);
+		const safeName = sanitizeObsidianName(rawName, isDirectory);
+		if (await fs.pathExists(path.join(destinationPath, safeName))) {
+			conflictingNames.push(safeName);
 		}
 	}
 
-	if (runModal) {
-		new OutFromVaultConfirmModal(app, true, [], async (result) => {
-			if (!result) return;
-			await processFiles(selectedPaths, destinationPath, move, result.pastOption);
-		}).open();
-	} else {
-		await processFiles(selectedPaths, destinationPath, move);
+	const confirm = await openTransferConfirmModal(app, {
+		mode: 'import',
+		itemCount: selectedPaths.length,
+		destinationLabel,
+		conflictingNames,
+		initialMove: false
+	});
+	if (!confirm) return;
+
+	const pastOption =
+		confirm.collisionMode === 'overwrite'
+			? 1
+			: confirm.collisionMode === 'increment'
+				? 2
+				: 0;
+
+	await processFiles(selectedPaths, destinationPath, confirm.move, pastOption);
+}
+
+async function entryNeedsSanitization(srcPath: string): Promise<boolean> {
+	const stats = await fs.stat(srcPath);
+	const rawName = path.basename(srcPath);
+	if (sanitizeObsidianName(rawName, stats.isDirectory()) !== rawName) {
+		return true;
+	}
+	if (!stats.isDirectory()) return false;
+
+	const children = await fs.readdir(srcPath);
+	for (const child of children) {
+		if (await entryNeedsSanitization(path.join(srcPath, child))) {
+			return true;
+		}
+	}
+	return false;
+}
+
+async function copyDirectorySanitized(
+	srcDir: string,
+	destDir: string,
+	overwrite: boolean,
+	stats: { renamedCount: number }
+): Promise<void> {
+	await fs.ensureDir(destDir);
+	const children = await fs.readdir(srcDir);
+
+	for (const child of children) {
+		const childSrc = path.join(srcDir, child);
+		const childStats = await fs.stat(childSrc);
+		const isDir = childStats.isDirectory();
+		const safeName = sanitizeObsidianName(child, isDir);
+		if (safeName !== child) stats.renamedCount++;
+		const childDest = path.join(destDir, safeName);
+
+		if (isDir) {
+			await copyDirectorySanitized(childSrc, childDest, overwrite, stats);
+		} else {
+			await fs.copy(childSrc, childDest, { overwrite });
+		}
 	}
 }
 
@@ -111,63 +148,73 @@ async function processFiles(
 	move: boolean,
 	pastOption = 0
 ): Promise<void> {
-	for (const p of selectedPaths) {
-		const fileName = path.basename(p);
-		let destination = path.join(destinationPath, fileName);
+	const renameStats = { renamedCount: 0 };
 
+	for (const srcPath of selectedPaths) {
+		const rawName = path.basename(srcPath);
 		try {
-			if (pastOption === 2) {
-				destination = await getIncrementedFilePath(destinationPath, fileName);
+			const srcStats = await fs.stat(srcPath);
+			const isDir = srcStats.isDirectory();
+			const safeName = sanitizeObsidianName(rawName, isDir);
+			if (safeName !== rawName) renameStats.renamedCount++;
+
+			const resolvedSrc = path.resolve(srcPath);
+			const resolvedDestDir = path.resolve(destinationPath);
+			if (
+				isDir &&
+				(resolvedDestDir === resolvedSrc ||
+					resolvedDestDir.startsWith(resolvedSrc + path.sep))
+			) {
+				new Notice(`Cannot import folder "${rawName}" into itself`, 4000);
+				continue;
 			}
 
-			if (move) {
-				await fs.move(p, destination, { overwrite: pastOption === 1 });
-			} else {
-				await fs.copy(p, destination, { overwrite: pastOption === 1 });
+			let destination = path.join(destinationPath, safeName);
+			if (pastOption === 2) {
+				destination = await getIncrementedFilePath(
+					destinationPath,
+					safeName,
+					isDir
+				);
 			}
-			new Notice(`Successfully ${move ? 'moved' : 'copied'} ${fileName} to vault`);
+
+			const overwrite = pastOption === 1;
+			if (isDir && (await entryNeedsSanitization(srcPath))) {
+				await copyDirectorySanitized(srcPath, destination, overwrite, renameStats);
+				if (move) {
+					await fs.remove(srcPath);
+				}
+			} else if (move) {
+				await fs.move(srcPath, destination, { overwrite });
+			} else {
+				await fs.copy(srcPath, destination, { overwrite });
+			}
+
+			const finalName = path.basename(destination);
+			new Notice(`Successfully ${move ? 'moved' : 'copied'} ${finalName} to vault`);
 		} catch (err) {
-			console.warn(`Error ${move ? 'moving' : 'copying'} ${fileName}: ${err}`);
-			new Notice(`Failed to ${move ? 'move' : 'copy'} ${fileName} to vault`);
+			console.warn(`Error ${move ? 'moving' : 'copying'} ${rawName}: ${err}`);
+			new Notice(`Failed to ${move ? 'move' : 'copy'} ${rawName} to vault`);
 		}
+	}
+
+	if (renameStats.renamedCount > 0) {
+		new Notice(
+			`Adjusted ${renameStats.renamedCount} name${renameStats.renamedCount !== 1 ? 's' : ''} to remove invalid Obsidian characters (# ^ [ ] |).`,
+			5000
+		);
 	}
 }
 
 function createMTVFolderMenu(app: App) {
 	return (menu: Menu, folder: TFolder): void => {
-		const isFolder = folder instanceof TFolder;
-		if (!isFolder) return;
+		if (!(folder instanceof TFolder)) return;
 
 		menu.addSeparator();
-		menu.addItem(async (item) => {
-			item.setTitle('Import to folder').setIcon('folder-input');
-			const submenu = item.setSubmenu();
-			const addSubMenuItem = (
-				title: string,
-				icon: string,
-				directory: boolean,
-				move: boolean
-			): void => {
-				submenu.addItem((item: MenuItem) => {
-					item.setTitle(title)
-						.setIcon(icon)
-						.onClick(
-							async () =>
-								await importToVault(app, directory, move, folder.path)
-						);
-				});
-			};
-			submenu.addItem((item) => {
-				item.setIsLabel(true).setTitle('Import file(s)');
-			});
-			addSubMenuItem('Copy', 'copy', false, false);
-			addSubMenuItem('Cut', 'scissors', false, true);
-			submenu.addSeparator();
-			submenu.addItem((item) => {
-				item.setIsLabel(true).setTitle('Import folder(s)');
-			});
-			addSubMenuItem('Copy', 'copy', true, false);
-			addSubMenuItem('Cut', 'scissors', true, true);
+		menu.addItem((item) => {
+			item.setTitle('Import to folder')
+				.setIcon('folder-input')
+				.onClick(async () => await importToVault(app, folder.path));
 		});
 	};
 }

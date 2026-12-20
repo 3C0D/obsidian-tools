@@ -1,12 +1,12 @@
 import { App, Notice, TFile, TFolder } from 'obsidian';
-import { OutFromVaultConfirmModal } from './out-of-vault-confirm_modal.ts';
 import * as fs from 'fs-extra';
 import * as path from 'path';
+import type Tools from '../main.ts';
+import {
+	openExportDestinationModal,
+	openTransferConfirmModal
+} from '../common/transfer-modals.ts';
 import { picker, openDirectoryInFileManager } from '../utils.ts';
-
-// Constants
-const MOVE_MESSAGE = 'Move out of Vault: select directory';
-const COPY_MESSAGE = 'Copy out of Vault: select directory';
 
 interface FileOperationResult {
 	success: boolean;
@@ -14,41 +14,76 @@ interface FileOperationResult {
 }
 
 export async function moveOutOfVault(
+	plugin: Tools,
 	app: App,
-	files: (TFile | TFolder)[],
-	job: 'move' | 'copy'
+	files: (TFile | TFolder)[]
 ): Promise<void> {
-	const msg = job === 'move' ? MOVE_MESSAGE : COPY_MESSAGE;
-	const selectedPaths = (await picker(msg, ['openDirectory'])) as string;
-	if (!selectedPaths || !selectedPaths.length) return;
+	const choice = await openExportDestinationModal(app);
+	if (!choice) return;
 
-	let runModal = false;
+	let selectedPath = choice.destinationPath;
+	if (choice.browseSubfolder) {
+		const picked = (await picker(
+			choice.isVault
+				? 'Transfer out of Vault: select subfolder'
+				: 'Transfer out of Vault: select directory',
+			['openDirectory'],
+			choice.destinationPath || undefined
+		)) as string | undefined;
+		if (!picked) return;
+		selectedPath = picked;
+	}
+	if (!selectedPath) return;
+
 	const attached = new Set<TFile>();
+	const conflictingNames: string[] = [];
 
 	for (const file of files) {
 		const links = await hasResolvedLinks(app, file);
 		links.forEach((link) => attached.add(link));
-		if (await fileAlreadyInDest(app, file, selectedPaths)) {
-			runModal = true;
+		if (await fileAlreadyInDest(app, file, selectedPath)) {
+			conflictingNames.push(file.name);
 		}
 	}
 
-	if (runModal || attached.size > 0) {
-		new OutFromVaultConfirmModal(
-			app,
-			runModal,
-			Array.from(attached),
-			async (result) => {
-				if (!result) {
-					return;
-				}
-				await handler(app, result, files, selectedPaths, job === 'move');
-				await openDirectoryInFileManager(selectedPaths);
-			}
-		).open();
-	} else {
-		await withoutModal(app, files, selectedPaths, job === 'move');
-		await openDirectoryInFileManager(selectedPaths);
+	const result = await openTransferConfirmModal(app, {
+		mode: 'export',
+		itemCount: files.length,
+		destinationLabel: selectedPath,
+		conflictingNames,
+		attachedLinks: Array.from(attached),
+		initialMove: false,
+		openFolderAfter: plugin.settings.openFolderAfterExport,
+		onOpenFolderAfterChange: async (value) => {
+			plugin.settings.openFolderAfterExport = value;
+			await plugin.saveSettings();
+		}
+	});
+	if (!result) return;
+
+	const pastOption =
+		result.collisionMode === 'overwrite'
+			? 1
+			: result.collisionMode === 'increment'
+				? 2
+				: 0;
+
+	const allFiles = [...new Set([...files, ...result.attached])];
+	let successCount = 0;
+	for (const file of allFiles) {
+		const opResult = await moveItem(app, file, selectedPath, pastOption, result.move);
+		if (opResult.success) successCount++;
+	}
+
+	if (successCount > 0) {
+		new Notice(
+			`${successCount} item${successCount !== 1 ? 's' : ''} ${result.move ? 'moved' : 'copied'} to ${selectedPath}`,
+			4000
+		);
+	}
+
+	if (result.openFolderAfter && successCount > 0) {
+		await openDirectoryInFileManager(selectedPath);
 	}
 }
 
@@ -60,85 +95,41 @@ async function hasResolvedLinks(app: App, file: TFile | TFolder): Promise<TFile[
 	const paths = Object.keys(fileLinks);
 	if (!paths.length) return [];
 
-	const LinkFiles: TFile[] = [];
-	for (const path of paths) {
-		const linkFile = app.vault.getFileByPath(path);
-		if (linkFile) LinkFiles.push(linkFile);
+	const linkFiles: TFile[] = [];
+	for (const linkPath of paths) {
+		const linkFile = app.vault.getFileByPath(linkPath);
+		if (linkFile) linkFiles.push(linkFile);
 	}
 
-	return LinkFiles;
+	return linkFiles;
 }
 
 async function fileAlreadyInDest(
 	app: App,
 	file: TFile | TFolder,
-	selectedPaths: string
+	selectedPath: string
 ): Promise<boolean> {
-	const { destinationPath } = getDestinationPath(app, file, selectedPaths);
+	const { destinationPath } = getDestinationPath(app, file, selectedPath);
 	return fs.pathExists(destinationPath);
-}
-
-async function withoutModal(
-	app: App,
-	files: (TFile | TFolder)[],
-	selectedPaths: string,
-	move: boolean
-): Promise<void> {
-	for (const file of files) {
-		await simpleCopy(app, file, selectedPaths, move);
-	}
-	new Notice(`File(s) ${move ? 'moved' : 'copied'} to ${selectedPaths}`, 4000);
-}
-
-async function simpleCopy(
-	app: App,
-	file: TFile | TFolder,
-	selectedPaths: string,
-	move: boolean
-): Promise<void> {
-	const { filePath, destinationPath } = getDestinationPath(app, file, selectedPaths);
-	try {
-		await fs.copy(filePath, destinationPath);
-		if (move) {
-			await app.vault.trash(file, true);
-		}
-	} catch (error) {
-		console.error(`Error during file operation: ${error}`);
-		new Notice(`Failed to ${move ? 'move' : 'copy'} ${file.name}`, 4000);
-	}
-}
-
-async function handler(
-	app: App,
-	result: { pastOption: number; attached: TFile[] },
-	files: (TFile | TFolder)[],
-	selectedPaths: string,
-	move: boolean
-): Promise<void> {
-	const allFiles = [...new Set([...files, ...result.attached])];
-	for (const file of allFiles) {
-		await moveItem(app, file, selectedPaths, result.pastOption, move);
-	}
-	new Notice(`File(s) ${move ? 'moved' : 'copied'} to ${selectedPaths}`, 4000);
 }
 
 async function moveItem(
 	app: App,
 	file: TFile | TFolder,
-	selectedPaths: string,
+	selectedPath: string,
 	pastOption: number,
 	move: boolean
-): Promise<void> {
+): Promise<FileOperationResult> {
 	const { filePath, fileName, destinationPath } = getDestinationPath(
 		app,
 		file,
-		selectedPaths
+		selectedPath
 	);
-	await makeCopy(
+	return makeCopy(
 		app,
 		file,
 		fileName,
-		selectedPaths,
+		selectedPath,
 		filePath,
 		destinationPath,
 		pastOption,
@@ -149,11 +140,11 @@ async function moveItem(
 function getDestinationPath(
 	app: App,
 	file: TFile | TFolder,
-	selectedPaths: string
+	selectedPath: string
 ): { filePath: string; fileName: string; destinationPath: string } {
 	const filePath = app.vault.adapter.getFullPath(file.path);
 	const fileName = path.basename(filePath);
-	const destinationPath = path.join(selectedPaths, fileName);
+	const destinationPath = path.join(selectedPath, fileName);
 	return { filePath, fileName, destinationPath };
 }
 
@@ -161,47 +152,65 @@ async function makeCopy(
 	app: App,
 	file: TFile | TFolder,
 	fileName: string,
-	selectedPaths: string,
+	selectedPath: string,
 	normalizedFullPath: string,
 	destinationPath: string,
 	choice: number,
 	move: boolean
 ): Promise<FileOperationResult> {
 	try {
-		if (choice === 2) {
-			destinationPath = await getIncrementedFilePath(selectedPaths, fileName);
+		const resolvedSrc = path.resolve(normalizedFullPath);
+		const resolvedDestDir = path.resolve(selectedPath);
+		if (
+			file instanceof TFolder &&
+			(resolvedDestDir === resolvedSrc ||
+				resolvedDestDir.startsWith(resolvedSrc + path.sep))
+		) {
+			new Notice(`Cannot transfer folder "${file.name}" into itself`, 4000);
+			return { success: false, error: 'Destination is inside source folder' };
 		}
-		await fs.copy(normalizedFullPath, destinationPath);
+
+		if (choice === 2) {
+			destinationPath = await getIncrementedFilePath(
+				selectedPath,
+				fileName,
+				file instanceof TFolder
+			);
+		}
+		await fs.copy(normalizedFullPath, destinationPath, {
+			overwrite: choice === 1
+		});
 		if (move) {
 			await app.vault.trash(file, true);
 		}
 		return { success: true };
 	} catch (error) {
 		console.error(`Error during file operation: ${error}`);
+		new Notice(`Failed to ${move ? 'move' : 'copy'} ${file.name}`, 4000);
 		return { success: false, error: String(error) };
 	}
 }
 
 export async function getIncrementedFilePath(
-	selectedPaths: string,
-	fileName: string
+	selectedPath: string,
+	fileName: string,
+	isDirectory = false
 ): Promise<string> {
-	const { name: baseFileName, ext: extension } = path.parse(fileName);
-	const regex = /^(.*) \((\d+)\)$/;
-	const match = baseFileName.match(regex);
+	const parsed = isDirectory
+		? { name: fileName, ext: '' }
+		: path.parse(fileName);
+	const baseFileName = parsed.name;
+	const extension = parsed.ext;
+	const match = baseFileName.match(/^(.*) \((\d+)\)$/);
 
-	let versionedFileName: string;
-	let version = 1;
+	const stem = match ? match[1] : baseFileName;
+	let version = match ? parseInt(match[2], 10) + 1 : 1;
+	let versionedFileName = `${stem} (${version})${extension}`;
 
-	if (match) {
-		versionedFileName = `${match[1]} (${parseInt(match[2]) + 1})${extension}`;
-	} else {
-		versionedFileName = `${baseFileName} (${version})${extension}`;
-		while (await fs.pathExists(path.join(selectedPaths, versionedFileName))) {
-			version++;
-			versionedFileName = `${baseFileName} (${version})${extension}`;
-		}
+	while (await fs.pathExists(path.join(selectedPath, versionedFileName))) {
+		version++;
+		versionedFileName = `${stem} (${version})${extension}`;
 	}
 
-	return path.join(selectedPaths, versionedFileName);
+	return path.join(selectedPath, versionedFileName);
 }
