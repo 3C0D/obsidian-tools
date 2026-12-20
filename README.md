@@ -27,15 +27,15 @@ A comprehensive system for transferring vault configurations between different O
 
 **Import Process**: Source Vault → Current Vault
 - Select a source vault from detected Obsidian installations or browse manually
-- Review detected configurations with smart conflict analysis
-- Choose specific plugins with full conflict information
-- Safe transfer with automatic backup of conflicted items
+- Review detected configurations with explicit no-undo overwrite warnings
+- Choose plugin **code** and **`data.json`** files independently per plugin (with QPS-style toolbar toggles)
+- Explicit confirmation dialog before overwriting any development plugin (`node_modules`)
 
 **Export Process**: Current Vault → Destination Vault
 - Select destination vault from available installations
 - Analyze potential conflicts at destination
-- Export selected configurations with safety checks
-- Preserve development work with dev plugin detection
+- Choose plugin **code** and **`data.json`** files independently with safety checks
+- Preserve development work with dev plugin detection and explicit overwrite confirmation
 
 ### 🛠️ Advanced Plugin Management
 

@@ -3,6 +3,7 @@ import * as fs from 'fs-extra';
 import { App, Notice } from 'obsidian';
 import type Tools from './main.ts';
 import { openMigrateModal } from './migrateProfileModal.ts';
+import type { PluginTransferSelection } from './plugin-selection-modal.ts';
 import { picker } from './utils.ts';
 
 export async function migrateProfile(
@@ -39,7 +40,7 @@ export async function migrateProfile(
 					app,
 					sourceOrDest,
 					isImport,
-					res.selectedPluginIds
+					res.pluginSelection
 				),
 				migrateVaultJsonFiles(plugin, app, sourceOrDest, isImport)
 			]);
@@ -116,7 +117,7 @@ async function migrateVaultDirectories(
 	app: App,
 	dirPath: string,
 	isImport = true,
-	selectedPluginIds: string[] | null = null
+	pluginSelection: PluginTransferSelection | null = null
 ): Promise<string[]> {
 	const obsidian = app.vault.adapter.getFullPath('.obsidian');
 	const { vaultDirs } = plugin.settings;
@@ -132,9 +133,7 @@ async function migrateVaultDirectories(
 
 		try {
 			if (key === 'plugins') {
-				const allowedIds =
-					selectedPluginIds !== null ? new Set(selectedPluginIds) : null;
-				await copyPluginDirectory(srcDir, destination, allowedIds, true);
+				await copyPluginsDirectory(srcDir, destination, pluginSelection);
 			} else {
 				await fs.copy(srcDir, destination);
 			}
@@ -147,39 +146,76 @@ async function migrateVaultDirectories(
 	return errors;
 }
 
-async function copyPluginDirectory(
+async function copyPluginsDirectory(
+	srcPluginsDir: string,
+	destPluginsDir: string,
+	pluginSelection: PluginTransferSelection | null
+): Promise<void> {
+	await fs.ensureDir(destPluginsDir);
+	const codeSet = pluginSelection ? new Set(pluginSelection.codePluginIds) : null;
+	const dataSet = pluginSelection ? new Set(pluginSelection.dataPluginIds) : null;
+
+	const entries = await fs.readdir(srcPluginsDir, { withFileTypes: true });
+	for (const entry of entries) {
+		if (!entry.isDirectory()) continue;
+
+		const srcPluginDir = path.join(srcPluginsDir, entry.name);
+		const destPluginDir = path.join(destPluginsDir, entry.name);
+
+		let pluginId = entry.name;
+		const manifestPath = path.join(srcPluginDir, 'manifest.json');
+		if (await fs.pathExists(manifestPath)) {
+			try {
+				const manifest = await fs.readJson(manifestPath);
+				pluginId = manifest.id || entry.name;
+			} catch {
+				// Fallback to directory name if manifest.json cannot be parsed
+			}
+		}
+
+		const wantsCode =
+			codeSet === null || codeSet.has(pluginId) || codeSet.has(entry.name);
+		const wantsData =
+			dataSet === null || dataSet.has(pluginId) || dataSet.has(entry.name);
+
+		if (!wantsCode && !wantsData) continue;
+
+		await fs.ensureDir(destPluginDir);
+
+		if (wantsCode) {
+			await copyPluginCodeRecursive(srcPluginDir, destPluginDir, true);
+		}
+
+		if (wantsData) {
+			const srcDataPath = path.join(srcPluginDir, 'data.json');
+			if (await fs.pathExists(srcDataPath)) {
+				await fs.copy(srcDataPath, path.join(destPluginDir, 'data.json'), {
+					overwrite: true
+				});
+			}
+		}
+	}
+}
+
+async function copyPluginCodeRecursive(
 	src: string,
 	dest: string,
-	allowedPluginIds: Set<string> | null = null,
-	isPluginsRoot = false
+	isPluginRoot: boolean
 ): Promise<void> {
 	await fs.ensureDir(dest);
-	const files = await fs.readdir(src);
+	const entries = await fs.readdir(src);
 
-	for (const file of files) {
+	for (const file of entries) {
+		if (isPluginRoot && file.toLowerCase() === 'data.json') continue;
 		const srcPath = path.join(src, file);
 		const destPath = path.join(dest, file);
-		const fileStats = await fs.stat(srcPath);
+		const stats = await fs.stat(srcPath);
 
-		if (fileStats.isDirectory() && file !== 'node_modules') {
-			if (isPluginsRoot && allowedPluginIds !== null) {
-				let pluginId = file;
-				const manifestPath = path.join(srcPath, 'manifest.json');
-				if (await fs.pathExists(manifestPath)) {
-					try {
-						const manifest = await fs.readJson(manifestPath);
-						pluginId = manifest.id || file;
-					} catch {
-						// Fallback to directory name if manifest.json cannot be parsed
-					}
-				}
-				if (!allowedPluginIds.has(pluginId) && !allowedPluginIds.has(file)) {
-					continue;
-				}
-			}
-			await copyPluginDirectory(srcPath, destPath, null, false);
-		} else if (fileStats.isFile()) {
-			await fs.copy(srcPath, destPath);
+		if (stats.isDirectory()) {
+			if (file === 'node_modules') continue;
+			await copyPluginCodeRecursive(srcPath, destPath, false);
+		} else if (stats.isFile()) {
+			await fs.copy(srcPath, destPath, { overwrite: true });
 		}
 	}
 }

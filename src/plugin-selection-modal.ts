@@ -1,24 +1,164 @@
-import { App, Modal, Setting, ToggleComponent } from 'obsidian';
+import { App, ButtonComponent, Modal } from 'obsidian';
 import * as path from 'path';
 import * as fs from 'fs-extra';
+import { GenericConfirmModal } from './common/generic-confirm-modal.ts';
+
+export interface PluginTransferSelection {
+	codePluginIds: string[];
+	dataPluginIds: string[];
+}
 
 interface PluginInfo {
 	id: string;
+	dirName: string;
 	name: string;
 	version?: string;
 	description?: string;
+	hasDataJson: boolean;
 	hasConflict?: boolean;
 	isDevPlugin?: boolean;
+	destinationExists: boolean;
+	destinationIsDevPlugin: boolean;
 	conflictReason?: string;
 	destinationVersion?: string;
 }
 
+export interface DevPluginOverwriteInfo {
+	id: string;
+	name: string;
+	reason: string;
+}
+
 /**
- * Modal for selecting which plugins to import/export
+ * Finds plugins that would overwrite a development plugin (or replace a normal plugin with a dev plugin).
+ */
+export async function findDevPluginOverwrites(
+	sourcePluginsPath: string,
+	destinationPluginsPath: string,
+	selection: PluginTransferSelection | null
+): Promise<DevPluginOverwriteInfo[]> {
+	const results: DevPluginOverwriteInfo[] = [];
+	if (!(await fs.pathExists(sourcePluginsPath))) return results;
+	if (!(await fs.pathExists(destinationPluginsPath))) return results;
+
+	const codeSet = selection ? new Set(selection.codePluginIds) : null;
+	const dataSet = selection ? new Set(selection.dataPluginIds) : null;
+
+	const items = await fs.readdir(sourcePluginsPath, { withFileTypes: true });
+	for (const item of items) {
+		if (!item.isDirectory()) continue;
+
+		const srcPath = path.join(sourcePluginsPath, item.name);
+		let id = item.name;
+		let name = item.name;
+		const manifestPath = path.join(srcPath, 'manifest.json');
+		if (await fs.pathExists(manifestPath)) {
+			try {
+				const manifest = await fs.readJson(manifestPath);
+				id = manifest.id || item.name;
+				name = manifest.name || id;
+			} catch {
+				// Fallback to folder name
+			}
+		}
+
+		const wantsCode =
+			codeSet === null || codeSet.has(id) || codeSet.has(item.name);
+		const wantsData =
+			dataSet === null || dataSet.has(id) || dataSet.has(item.name);
+		if (!wantsCode && !wantsData) continue;
+
+		const destPath = path.join(destinationPluginsPath, id);
+		const altDestPath = path.join(destinationPluginsPath, item.name);
+		const targetPath = (await fs.pathExists(destPath))
+			? destPath
+			: (await fs.pathExists(altDestPath))
+				? altDestPath
+				: null;
+		if (!targetPath) continue;
+
+		const srcIsDev = await fs.pathExists(path.join(srcPath, 'node_modules'));
+		const destIsDev = await fs.pathExists(path.join(targetPath, 'node_modules'));
+
+		if (destIsDev && !srcIsDev) {
+			results.push({
+				id,
+				name,
+				reason: wantsCode
+					? 'will overwrite local dev plugin with non-dev version'
+					: 'will overwrite local dev plugin data.json'
+			});
+		} else if (destIsDev && srcIsDev) {
+			results.push({
+				id,
+				name,
+				reason: wantsCode
+					? 'will overwrite a dev plugin with another dev plugin'
+					: 'will overwrite dev plugin data.json'
+			});
+		} else if (!destIsDev && srcIsDev && wantsCode) {
+			results.push({
+				id,
+				name,
+				reason: 'will replace normal plugin with a dev plugin'
+			});
+		}
+	}
+
+	return results.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function confirmOverwrite(
+	app: App,
+	overwrites: DevPluginOverwriteInfo[]
+): Promise<boolean> {
+	const preview = overwrites
+		.slice(0, 8)
+		.map((item) => `• ${item.name}: ${item.reason}`)
+		.join('\n');
+	const remainder =
+		overwrites.length > 8 ? `\n(+${overwrites.length - 8} more)` : '';
+
+	return new Promise((resolve) => {
+		let settled = false;
+		const finish = (value: boolean): void => {
+			if (settled) return;
+			settled = true;
+			resolve(value);
+		};
+		const modal = new GenericConfirmModal(
+			app,
+			'Confirm development plugin overwrite',
+			[
+				`You are about to affect ${overwrites.length} development plugin conflict${overwrites.length === 1 ? '' : 's'}:`,
+				`${preview}${remainder}`,
+				'No automatic backup is created. Overwritten files and data.json cannot be undone. Are you sure you want to continue?'
+			],
+			'Overwrite anyway',
+			'Go back',
+			(confirmed) => finish(confirmed)
+		);
+		const origOnClose = modal.onClose.bind(modal);
+		modal.onClose = (): void => {
+			origOnClose();
+			finish(false);
+		};
+		modal.open();
+	});
+}
+
+/**
+ * Modal for selecting plugin code and data.json files independently (QPS-inspired layout).
  */
 export class PluginSelectionModal extends Modal {
-	private selectedPlugins: Map<string, boolean> = new Map();
-	private toggles: Map<string, ToggleComponent> = new Map();
+	private selectedCode: Map<string, boolean> = new Map();
+	private selectedData: Map<string, boolean> = new Map();
+	private codeCheckboxes: Map<string, HTMLInputElement> = new Map();
+	private dataCheckboxes: Map<string, HTMLInputElement> = new Map();
+	private selectAllCodeCheckbox: HTMLInputElement | null = null;
+	private selectAllDataCheckbox: HTMLInputElement | null = null;
+	private countEl: HTMLElement | null = null;
+	private confirmButton: ButtonComponent | null = null;
 	private plugins: PluginInfo[] = [];
 	private conflictCount = 0;
 	private devPluginCount = 0;
@@ -27,8 +167,9 @@ export class PluginSelectionModal extends Modal {
 		app: App,
 		private pluginsPath: string,
 		private isImport: boolean,
-		private onSubmit: (selectedPlugins: string[]) => void,
-		private destinationPluginsPath?: string
+		private onSubmit: (selection: PluginTransferSelection) => void,
+		private destinationPluginsPath?: string,
+		private initialSelection: PluginTransferSelection | null = null
 	) {
 		super(app);
 	}
@@ -37,173 +178,321 @@ export class PluginSelectionModal extends Modal {
 		const { contentEl } = this;
 		contentEl.empty();
 
-		// Set modal size for better readability
-		this.modalEl.style.width = `600px`;
-		this.modalEl.style.height = `500px`;
+		this.modalEl.style.width = '680px';
+		this.modalEl.style.maxWidth = '92vw';
 
-		// Load plugin information
 		await this.loadPluginInfo();
 
 		const action = this.isImport ? 'Import' : 'Export';
 		contentEl.createEl('h2', { text: `${action} Plugin Selection` });
 
-		// Show conflict warning if any conflicts detected
+		const warningBanner = contentEl.createDiv();
+		warningBanner.style.padding = '8px 12px';
+		warningBanner.style.marginBottom = '12px';
+		warningBanner.style.borderRadius = '6px';
+		warningBanner.style.border = '1px solid var(--background-modifier-border)';
+		warningBanner.style.background = 'var(--background-secondary)';
+		warningBanner.style.fontSize = 'var(--font-ui-small)';
+
+		const noBackupLine = warningBanner.createDiv();
+		const warnLabel = noBackupLine.createEl('strong', { text: '⚠️ Warning: ' });
+		warnLabel.style.color = 'var(--text-error)';
+		noBackupLine.appendText(
+			'No automatic backup is created. Overwritten plugin files and data.json cannot be undone.'
+		);
+
 		if (this.conflictCount > 0) {
-			const warningEl = contentEl.createEl('p');
-			const warningLabel = warningEl.createEl('strong', { text: '⚠️ Warning:' });
-			warningLabel.style.color = 'red';
-			warningEl.appendText(
-				` ${this.conflictCount} plugin${this.conflictCount !== 1 ? 's' : ''} may cause conflicts and have been deselected.`
+			const conflictLine = warningBanner.createDiv();
+			conflictLine.style.marginTop = '4px';
+			conflictLine.appendText(
+				`${this.conflictCount} plugin${this.conflictCount !== 1 ? 's' : ''} may cause conflicts and ${this.initialSelection ? 'were flagged below' : 'are deselected by default'}.`
 			);
-			warningEl.style.marginBottom = '15px';
 		}
 
-		// Show dev plugin warning if any dev plugins detected
 		if (this.devPluginCount > 0) {
-			const devWarningEl = contentEl.createEl('p');
-			const devLabel = devWarningEl.createEl('strong', { text: 'Dev plugins:' });
-			devLabel.style.color = 'inherit';
-			devWarningEl.appendText(' plugins in development.');
-			devWarningEl.style.marginBottom = '15px';
+			const devLine = warningBanner.createDiv();
+			devLine.style.marginTop = '4px';
+			devLine.createEl('strong', { text: 'dev' });
+			devLine.appendText(
+				' badge indicates a plugin folder containing node_modules (excluded from copy).'
+			);
 		}
 
-		contentEl.createEl('p', {
-			text: `Select which plugins you want to ${this.isImport ? 'import' : 'export'}.`
-		});
+		const toolbar = contentEl.createDiv();
+		toolbar.style.display = 'flex';
+		toolbar.style.alignItems = 'center';
+		toolbar.style.justifyContent = 'space-between';
+		toolbar.style.flexWrap = 'wrap';
+		toolbar.style.gap = '12px';
+		toolbar.style.marginBottom = '8px';
+		toolbar.style.fontSize = 'var(--font-ui-small)';
 
-		// Create scrollable container for plugin list
-		const pluginListContainer = contentEl.createDiv();
-		pluginListContainer.style.maxHeight = '300px';
-		pluginListContainer.style.overflowY = 'auto';
-		pluginListContainer.style.border = '1px solid var(--background-modifier-border)';
-		pluginListContainer.style.borderRadius = '5px';
-		pluginListContainer.style.padding = '10px';
-		pluginListContainer.style.marginBottom = '20px';
+		const togglesGroup = toolbar.createDiv();
+		togglesGroup.style.display = 'flex';
+		togglesGroup.style.alignItems = 'center';
+		togglesGroup.style.gap = '16px';
+
+		const allCodeLabel = togglesGroup.createEl('label');
+		allCodeLabel.style.display = 'inline-flex';
+		allCodeLabel.style.alignItems = 'center';
+		allCodeLabel.style.gap = '6px';
+		allCodeLabel.style.cursor = 'pointer';
+		const allCodeCb = allCodeLabel.createEl('input', { type: 'checkbox' });
+		allCodeLabel.createSpan({ text: 'All code' });
+		allCodeCb.addEventListener('change', () => {
+			for (const plugin of this.plugins) {
+				this.selectedCode.set(plugin.id, allCodeCb.checked);
+				const cb = this.codeCheckboxes.get(plugin.id);
+				if (cb) cb.checked = allCodeCb.checked;
+			}
+			this.updateSummary();
+		});
+		this.selectAllCodeCheckbox = allCodeCb;
+
+		const hasAnyData = this.plugins.some((p) => p.hasDataJson);
+		if (hasAnyData) {
+			const allDataLabel = togglesGroup.createEl('label');
+			allDataLabel.style.display = 'inline-flex';
+			allDataLabel.style.alignItems = 'center';
+			allDataLabel.style.gap = '6px';
+			allDataLabel.style.cursor = 'pointer';
+			const allDataCb = allDataLabel.createEl('input', { type: 'checkbox' });
+			allDataLabel.createSpan({ text: 'All data.json' });
+			allDataCb.addEventListener('change', () => {
+				for (const plugin of this.plugins) {
+					if (!plugin.hasDataJson) continue;
+					this.selectedData.set(plugin.id, allDataCb.checked);
+					const cb = this.dataCheckboxes.get(plugin.id);
+					if (cb) cb.checked = allDataCb.checked;
+				}
+				this.updateSummary();
+			});
+			this.selectAllDataCheckbox = allDataCb;
+		} else {
+			this.selectAllDataCheckbox = null;
+		}
+
+		this.countEl = toolbar.createSpan({ cls: 'setting-item-description' });
+
+		const listContainer = contentEl.createDiv();
+		listContainer.style.maxHeight = '340px';
+		listContainer.style.overflowY = 'auto';
+		listContainer.style.border = '1px solid var(--background-modifier-border)';
+		listContainer.style.borderRadius = '6px';
+		listContainer.style.marginBottom = '16px';
+
+		this.codeCheckboxes.clear();
+		this.dataCheckboxes.clear();
 
 		if (this.plugins.length === 0) {
-			pluginListContainer.createEl('p', {
+			const emptyEl = listContainer.createEl('p', {
 				text: 'No plugins found in the selected directory.',
 				cls: 'setting-item-description'
 			});
+			emptyEl.style.padding = '12px';
+			emptyEl.style.margin = '0';
 		} else {
-			// Add checkboxes for each plugin
-			for (const plugin of this.plugins) {
-				await this.createPluginSetting(pluginListContainer, plugin);
-			}
+			this.plugins.forEach((plugin, index) => {
+				this.renderPluginRow(listContainer, plugin, index > 0);
+			});
 		}
 
-		// Add selection control buttons
-		new Setting(contentEl)
-			.addButton((btn) => {
-				btn.setButtonText('Deselect All').onClick(() => {
-					for (const plugin of this.plugins) {
-						const toggle = this.toggles.get(plugin.id);
-						if (toggle) {
-							toggle.setValue(false);
-						}
-						this.selectedPlugins.set(plugin.id, false);
-					}
-				});
-			})
-			.addButton((btn) => {
-				btn.setButtonText('Select All').onClick(() => {
-					for (const plugin of this.plugins) {
-						const toggle = this.toggles.get(plugin.id);
-						if (toggle) {
-							toggle.setValue(true);
-						}
-						this.selectedPlugins.set(plugin.id, true);
-					}
-				});
+		const actionsEl = contentEl.createDiv();
+		actionsEl.style.display = 'flex';
+		actionsEl.style.justifyContent = 'flex-end';
+		actionsEl.style.gap = '8px';
+
+		new ButtonComponent(actionsEl).setButtonText('Cancel').onClick(() => {
+			this.close();
+		});
+
+		this.confirmButton = new ButtonComponent(actionsEl)
+			.setCta()
+			.onClick(() => {
+				void this.handleConfirm();
 			});
 
-		// Add action buttons at the bottom
-		new Setting(contentEl)
-			.addButton((btn) => {
-				btn.setButtonText('Confirm Selection')
-					.setCta()
-					.onClick(() => {
-						const selectedPluginIds = this.plugins
-							.filter((plugin) => this.selectedPlugins.get(plugin.id))
-							.map((plugin) => plugin.id);
-
-						this.close();
-						this.onSubmit(selectedPluginIds);
-					});
-			})
-			.addButton((btn) => {
-				btn.setButtonText('Cancel').onClick(() => {
-					this.close();
-				});
-			});
+		this.updateSummary();
 	}
 
 	onClose(): void {
 		this.contentEl.empty();
 	}
 
-	private async createPluginSetting(
+	private renderPluginRow(
 		container: HTMLElement,
-		plugin: PluginInfo
-	): Promise<void> {
-		const defaultSelected = !plugin.hasConflict; // Deselect conflicted plugins by default
+		plugin: PluginInfo,
+		withBorderTop: boolean
+	): void {
+		const row = container.createDiv();
+		row.style.display = 'flex';
+		row.style.alignItems = 'center';
+		row.style.gap = '10px';
+		row.style.padding = '8px 12px';
+		if (withBorderTop) {
+			row.style.borderTop = '1px solid var(--background-modifier-border)';
+		}
 
-		const setting = new Setting(container).addToggle((toggle) => {
-			toggle.setValue(defaultSelected).onChange((value) => {
-				this.selectedPlugins.set(plugin.id, value);
-			});
-
-			// Store reference to the toggle component
-			this.toggles.set(plugin.id, toggle);
-			this.selectedPlugins.set(plugin.id, defaultSelected);
+		const codeCb = row.createEl('input', { type: 'checkbox' });
+		codeCb.title =
+			'Copy plugin code (main.js, manifest.json, styles.css… excluding node_modules and root data.json)';
+		codeCb.checked = this.selectedCode.get(plugin.id) ?? false;
+		codeCb.addEventListener('change', () => {
+			this.selectedCode.set(plugin.id, codeCb.checked);
+			this.updateSummary();
 		});
+		this.codeCheckboxes.set(plugin.id, codeCb);
 
-		setting.nameEl.appendText(plugin.name || plugin.id);
-		if (
-			plugin.hasConflict &&
-			plugin.conflictReason &&
-			plugin.conflictReason !== 'Dev plugin conflict' &&
-			plugin.conflictReason !== 'Overwriting dev plugin'
-		) {
-			setting.nameEl.appendText(' • ');
-			if (plugin.conflictReason === 'Lower version') {
-				const reasonSpan = setting.nameEl.createEl('span', {
-					text: plugin.conflictReason
-				});
-				reasonSpan.style.color = 'orange';
-			} else {
-				setting.nameEl.appendText(plugin.conflictReason);
-			}
-		}
-		if (plugin.isDevPlugin) {
-			setting.nameEl.appendText(' • Dev plugin');
-		}
+		const main = row.createDiv();
+		main.style.flex = '1';
+		main.style.minWidth = '0';
 
-		let hasDescription = false;
+		const titleLine = main.createDiv();
+		titleLine.style.display = 'flex';
+		titleLine.style.alignItems = 'center';
+		titleLine.style.flexWrap = 'wrap';
+		titleLine.style.gap = '6px';
+
+		const nameEl = titleLine.createSpan({ text: plugin.name || plugin.id });
+		nameEl.style.fontWeight = '600';
+
 		if (plugin.version) {
-			const destinationVersion = await this.getDestinationVersion(plugin.id);
-			const versionText = destinationVersion
-				? `Version: ${plugin.version} vs ${destinationVersion} (${this.isImport ? 'local' : 'destination'})`
-				: `Version: ${plugin.version}`;
-			setting.descEl.appendText(versionText);
-			hasDescription = true;
+			const localLabel = this.isImport ? 'local' : 'destination';
+			const verText = plugin.destinationVersion
+				? `v${plugin.version} → v${plugin.destinationVersion} (${localLabel})`
+				: `v${plugin.version}`;
+			const verEl = titleLine.createSpan({
+				text: verText,
+				cls: 'setting-item-description'
+			});
+			verEl.style.fontSize = 'var(--font-ui-smaller)';
 		}
 
-		const contextualWarning = await this.getContextualWarning(plugin);
+		if (plugin.isDevPlugin) {
+			const devBadge = titleLine.createSpan({ text: 'dev' });
+			devBadge.style.fontSize = 'var(--font-ui-smaller)';
+			devBadge.style.padding = '1px 6px';
+			devBadge.style.borderRadius = '999px';
+			devBadge.style.border = '1px solid var(--background-modifier-border)';
+			devBadge.style.color = 'var(--text-muted)';
+		}
+
+		if (plugin.hasConflict && plugin.conflictReason === 'Lower version') {
+			const lowerBadge = titleLine.createSpan({ text: 'Lower version' });
+			lowerBadge.style.fontSize = 'var(--font-ui-smaller)';
+			lowerBadge.style.color = 'var(--text-warning, orange)';
+		}
+
+		const contextualWarning = this.getContextualWarning(plugin);
 		if (contextualWarning) {
-			if (hasDescription) setting.descEl.appendText(' • ');
-			const warningSpan = setting.descEl.createEl('span', {
-				text: contextualWarning
+			const warnEl = main.createDiv({ text: contextualWarning });
+			warnEl.style.fontSize = 'var(--font-ui-smaller)';
+			warnEl.style.color = 'var(--text-error)';
+			warnEl.style.marginTop = '2px';
+		}
+
+		const dataCol = row.createDiv();
+		dataCol.style.flexShrink = '0';
+		dataCol.style.minWidth = '88px';
+		dataCol.style.display = 'flex';
+		dataCol.style.justifyContent = 'flex-end';
+
+		if (plugin.hasDataJson) {
+			const dataLabel = dataCol.createEl('label');
+			dataLabel.style.display = 'inline-flex';
+			dataLabel.style.alignItems = 'center';
+			dataLabel.style.gap = '5px';
+			dataLabel.style.fontSize = 'var(--font-ui-smaller)';
+			dataLabel.style.cursor = 'pointer';
+			dataLabel.title = 'Copy this plugin’s root data.json independently';
+
+			const dataCb = dataLabel.createEl('input', { type: 'checkbox' });
+			dataCb.checked = this.selectedData.get(plugin.id) ?? false;
+			dataCb.addEventListener('change', () => {
+				this.selectedData.set(plugin.id, dataCb.checked);
+				this.updateSummary();
 			});
-			warningSpan.style.color = 'red';
+			dataLabel.createSpan({ text: 'data.json' });
+			this.dataCheckboxes.set(plugin.id, dataCb);
+		} else {
+			const noneEl = dataCol.createSpan({
+				text: 'no data',
+				cls: 'setting-item-description'
+			});
+			noneEl.style.fontSize = 'var(--font-ui-smaller)';
 		}
 	}
 
+	private updateSummary(): void {
+		const totalCode = this.plugins.length;
+		const selCode = this.plugins.filter((p) => this.selectedCode.get(p.id)).length;
+		const pluginsWithData = this.plugins.filter((p) => p.hasDataJson);
+		const totalData = pluginsWithData.length;
+		const selData = pluginsWithData.filter((p) =>
+			this.selectedData.get(p.id)
+		).length;
+
+		if (this.selectAllCodeCheckbox) {
+			this.selectAllCodeCheckbox.checked = totalCode > 0 && selCode === totalCode;
+			this.selectAllCodeCheckbox.indeterminate = selCode > 0 && selCode < totalCode;
+		}
+		if (this.selectAllDataCheckbox) {
+			this.selectAllDataCheckbox.checked = totalData > 0 && selData === totalData;
+			this.selectAllDataCheckbox.indeterminate = selData > 0 && selData < totalData;
+		}
+		if (this.countEl) {
+			const dataPart = totalData > 0 ? ` · ${selData}/${totalData} data.json` : '';
+			this.countEl.setText(`${selCode}/${totalCode} code${dataPart}`);
+		}
+		if (this.confirmButton) {
+			const activePlugins = this.plugins.filter(
+				(p) => this.selectedCode.get(p.id) || this.selectedData.get(p.id)
+			).length;
+			this.confirmButton.setButtonText(`Confirm (${activePlugins})`);
+		}
+	}
+
+	private async handleConfirm(): Promise<void> {
+		const selection: PluginTransferSelection = {
+			codePluginIds: this.plugins
+				.filter((p) => this.selectedCode.get(p.id))
+				.map((p) => p.id),
+			dataPluginIds: this.plugins
+				.filter((p) => p.hasDataJson && this.selectedData.get(p.id))
+				.map((p) => p.id)
+		};
+
+		const overwrites = await findDevPluginOverwrites(
+			this.pluginsPath,
+			this.getDestinationPluginsPath(),
+			selection
+		);
+		if (overwrites.length > 0) {
+			const confirmed = await confirmOverwrite(this.app, overwrites);
+			if (!confirmed) return;
+		}
+
+		this.close();
+		this.onSubmit(selection);
+	}
+
 	private async loadPluginInfo(): Promise<void> {
+		this.plugins = [];
+		this.conflictCount = 0;
+		this.devPluginCount = 0;
+		this.selectedCode.clear();
+		this.selectedData.clear();
+
 		try {
-			if (!(await fs.pathExists(this.pluginsPath))) {
-				return;
-			}
+			if (!(await fs.pathExists(this.pluginsPath))) return;
+
+			const destinationPluginsPath = this.getDestinationPluginsPath();
+			const initialCodeSet = this.initialSelection
+				? new Set(this.initialSelection.codePluginIds)
+				: null;
+			const initialDataSet = this.initialSelection
+				? new Set(this.initialSelection.dataPluginIds)
+				: null;
 
 			const items = await fs.readdir(this.pluginsPath, { withFileTypes: true });
 			const pluginDirs = items.filter((item) => item.isDirectory());
@@ -212,33 +501,78 @@ export class PluginSelectionModal extends Modal {
 				const pluginPath = path.join(this.pluginsPath, dir.name);
 				const manifestPath = path.join(pluginPath, 'manifest.json');
 
-				let pluginInfo: PluginInfo = { id: dir.name, name: dir.name };
+				let id = dir.name;
+				let name = dir.name;
+				let version: string | undefined;
+				let description: string | undefined;
 
-				// Try to read manifest.json for additional info
 				if (await fs.pathExists(manifestPath)) {
 					try {
 						const manifest = await fs.readJson(manifestPath);
-						pluginInfo = {
-							id: manifest.id || dir.name,
-							name: manifest.name || dir.name,
-							version: manifest.version,
-							description: manifest.description
-						};
+						id = manifest.id || dir.name;
+						name = manifest.name || dir.name;
+						version = manifest.version;
+						description = manifest.description;
 					} catch (error) {
 						console.warn(`Error reading manifest for ${dir.name}:`, error);
 					}
 				}
 
-				// Check if it's a dev plugin (has node_modules)
-				pluginInfo.isDevPlugin = await this.isDevPlugin(pluginPath);
-				if (pluginInfo.isDevPlugin) {
-					this.devPluginCount++;
+				const hasDataJson = await fs.pathExists(
+					path.join(pluginPath, 'data.json')
+				);
+				const isDevPlugin = await fs.pathExists(
+					path.join(pluginPath, 'node_modules')
+				);
+				if (isDevPlugin) this.devPluginCount++;
+
+				const destCandidate = path.join(destinationPluginsPath, id);
+				const destAltCandidate = path.join(destinationPluginsPath, dir.name);
+				const destPluginPath = (await fs.pathExists(destCandidate))
+					? destCandidate
+					: (await fs.pathExists(destAltCandidate))
+						? destAltCandidate
+						: null;
+				const destinationExists = destPluginPath !== null;
+				const destinationIsDevPlugin = destPluginPath
+					? await fs.pathExists(path.join(destPluginPath, 'node_modules'))
+					: false;
+
+				let destinationVersion: string | undefined;
+				if (destPluginPath) {
+					const destManifestPath = path.join(destPluginPath, 'manifest.json');
+					if (await fs.pathExists(destManifestPath)) {
+						try {
+							const destManifest = await fs.readJson(destManifestPath);
+							if (destManifest.version) {
+								destinationVersion = destinationIsDevPlugin
+									? `${destManifest.version} dev`
+									: String(destManifest.version);
+							}
+						} catch {
+							// Ignore unreadable destination manifest
+						}
+					}
 				}
 
-				// Check for version conflicts and dev plugin conflicts
-				const conflictInfo = await this.checkVersionConflict(pluginInfo);
-				const devConflictInfo = await this.checkDevPluginConflict(pluginInfo);
+				const pluginInfo: PluginInfo = {
+					id,
+					dirName: dir.name,
+					name,
+					version,
+					description,
+					hasDataJson,
+					isDevPlugin,
+					destinationExists,
+					destinationIsDevPlugin,
+					destinationVersion
+				};
 
+				const conflictInfo = await this.checkVersionConflict(
+					pluginInfo,
+					destPluginPath
+				);
+				const devConflictInfo = this.checkDevPluginConflict(pluginInfo);
 				if (conflictInfo || devConflictInfo) {
 					pluginInfo.hasConflict = true;
 					pluginInfo.conflictReason =
@@ -246,184 +580,90 @@ export class PluginSelectionModal extends Modal {
 					this.conflictCount++;
 				}
 
+				const defaultChecked = !pluginInfo.hasConflict;
+				this.selectedCode.set(
+					id,
+					initialCodeSet
+						? initialCodeSet.has(id) || initialCodeSet.has(dir.name)
+						: defaultChecked
+				);
+				if (hasDataJson) {
+					this.selectedData.set(
+						id,
+						initialDataSet
+							? initialDataSet.has(id) || initialDataSet.has(dir.name)
+							: defaultChecked
+					);
+				}
+
 				this.plugins.push(pluginInfo);
 			}
 
-			// Sort plugins by name
 			this.plugins.sort((a, b) => a.name.localeCompare(b.name));
 		} catch (error) {
 			console.error('Error loading plugin info:', error);
 		}
 	}
 
-	private async isDevPlugin(pluginPath: string): Promise<boolean> {
-		try {
-			const nodeModulesPath = path.join(pluginPath, 'node_modules');
-			return await fs.pathExists(nodeModulesPath);
-		} catch {
-			return false;
-		}
-	}
-
-	/**
-	 * Get the destination plugins path based on operation type
-	 */
 	private getDestinationPluginsPath(): string {
 		if (this.isImport) {
 			return this.app.vault.adapter.getFullPath('.obsidian/plugins');
-		} else {
-			return (
-				this.destinationPluginsPath ||
-				this.app.vault.adapter.getFullPath('.obsidian/plugins')
-			);
 		}
+		return (
+			this.destinationPluginsPath ||
+			this.app.vault.adapter.getFullPath('.obsidian/plugins')
+		);
 	}
 
-	private async checkVersionConflict(plugin: PluginInfo): Promise<string | null> {
+	private async checkVersionConflict(
+		plugin: PluginInfo,
+		destPluginPath: string | null
+	): Promise<string | null> {
+		if (!destPluginPath || !plugin.version) return null;
 		try {
-			const destinationPluginsPath = this.getDestinationPluginsPath();
-			const destinationPluginPath = path.join(destinationPluginsPath, plugin.id);
-			const destinationManifestPath = path.join(
-				destinationPluginPath,
-				'manifest.json'
-			);
-
-			if (!(await fs.pathExists(destinationManifestPath))) {
-				return null;
-			}
-
+			const destinationManifestPath = path.join(destPluginPath, 'manifest.json');
+			if (!(await fs.pathExists(destinationManifestPath))) return null;
 			const destinationManifest = await fs.readJson(destinationManifestPath);
 			const destinationVersion = destinationManifest.version;
-			const sourceVersion = plugin.version;
-
-			if (!sourceVersion || !destinationVersion) {
-				return null;
-			}
-
-			const comparison = this.compareVersions(sourceVersion, destinationVersion);
-
-			if (comparison < 0) {
-				plugin.destinationVersion = destinationVersion;
-				return 'Lower version';
-			}
-
-			return null;
+			if (!destinationVersion) return null;
+			return this.compareVersions(plugin.version, destinationVersion) < 0
+				? 'Lower version'
+				: null;
 		} catch (error) {
 			console.warn(`Error checking version conflict for ${plugin.id}:`, error);
 			return null;
 		}
 	}
 
-	private async getDestinationVersion(pluginId: string): Promise<string | null> {
-		try {
-			const destinationPluginsPath = this.getDestinationPluginsPath();
-			const destinationPluginPath = path.join(destinationPluginsPath, pluginId);
-			const destinationManifestPath = path.join(
-				destinationPluginPath,
-				'manifest.json'
-			);
-
-			if (!(await fs.pathExists(destinationManifestPath))) {
-				return null;
-			}
-
-			const destinationManifest = await fs.readJson(destinationManifestPath);
-			const version = destinationManifest.version || null;
-
-			if (version) {
-				const isDestinationDev = await this.isDevPlugin(destinationPluginPath);
-				if (isDestinationDev) {
-					return `${version} (Dev plugin)`;
-				}
-			}
-
-			return version;
-		} catch (error) {
-			console.warn(`Error getting destination version for ${pluginId}:`, error);
-			return null;
+	private checkDevPluginConflict(plugin: PluginInfo): string | null {
+		if (!plugin.destinationExists) return null;
+		if (plugin.isDevPlugin && !plugin.destinationIsDevPlugin) {
+			return 'Dev plugin conflict';
 		}
+		if (!plugin.isDevPlugin && plugin.destinationIsDevPlugin) {
+			return 'Overwriting dev plugin';
+		}
+		return null;
 	}
 
-	private async checkDevPluginConflict(plugin: PluginInfo): Promise<string | null> {
-		try {
-			const destinationPluginsPath = this.getDestinationPluginsPath();
-			const destinationPluginPath = path.join(destinationPluginsPath, plugin.id);
-
-			if (!(await fs.pathExists(destinationPluginPath))) {
-				return null;
-			}
-
-			const destinationIsDevPlugin = await this.isDevPlugin(destinationPluginPath);
-
-			// Dev plugin overwriting normal plugin
-			if (plugin.isDevPlugin && !destinationIsDevPlugin) {
-				return 'Dev plugin conflict';
-			}
-
-			// Normal plugin overwriting dev plugin
-			if (!plugin.isDevPlugin && destinationIsDevPlugin) {
-				return 'Overwriting dev plugin';
-			}
-
-			return null;
-		} catch (error) {
-			console.warn(`Error checking dev plugin conflict for ${plugin.id}:`, error);
-			return null;
+	private getContextualWarning(plugin: PluginInfo): string | null {
+		if (!plugin.destinationExists) return null;
+		if (plugin.destinationIsDevPlugin && !plugin.isDevPlugin) {
+			return this.isImport
+				? '⚠️ May overwrite local development plugin with non-dev plugin'
+				: '⚠️ May overwrite destination development plugin with non-dev plugin';
 		}
-	}
-
-	private async getContextualWarning(plugin: PluginInfo): Promise<string | null> {
-		try {
-			const destinationPluginsPath = this.getDestinationPluginsPath();
-			const destinationPluginPath = path.join(destinationPluginsPath, plugin.id);
-			const destinationExists = await fs.pathExists(destinationPluginPath);
-
-			let destinationIsDevPlugin = false;
-			if (destinationExists) {
-				destinationIsDevPlugin = await this.isDevPlugin(destinationPluginPath);
-			}
-
-			if (this.isImport) {
-				// IMPORT: source (selected vault) → destination (current vault)
-				if (destinationExists) {
-					// Case 1: Destination dev plugin ← Source normal plugin
-					if (destinationIsDevPlugin && !plugin.isDevPlugin) {
-						return '⚠️ May overwrite local development plugin with official plugin';
-					}
-					// Case 2: Destination normal plugin ← Source dev plugin
-					else if (!destinationIsDevPlugin && plugin.isDevPlugin) {
-						return '⚠️ May replace normal plugin with development plugin';
-					}
-					// Case 3: Destination dev plugin ← Source dev plugin
-					else if (destinationIsDevPlugin && plugin.isDevPlugin) {
-						return '⚠️ May overwrite local dev plugin with another dev plugin';
-					}
-					// Case 4: Destination normal plugin ← Source normal plugin (no warning needed)
-				}
-			} else {
-				// EXPORT: source (current vault) → destination (selected vault)
-				if (destinationExists) {
-					// Case 1: Source dev plugin → Destination normal plugin
-					if (plugin.isDevPlugin && !destinationIsDevPlugin) {
-						return '⚠️ May overwrite normal plugin with development plugin';
-					}
-					// Case 2: Source normal plugin → Destination dev plugin
-					else if (!plugin.isDevPlugin && destinationIsDevPlugin) {
-						return '⚠️ May overwrite development plugin at destination';
-					}
-					// Case 3: Source dev plugin → Destination dev plugin
-					else if (plugin.isDevPlugin && destinationIsDevPlugin) {
-						return '⚠️ May overwrite destination dev plugin with local dev plugin';
-					}
-					// Case 4: Source normal plugin → Destination normal plugin (no warning needed)
-				}
-			}
-
-			return null;
-		} catch (error) {
-			console.warn(`Error getting contextual warning for ${plugin.id}:`, error);
-			return null;
+		if (!plugin.destinationIsDevPlugin && plugin.isDevPlugin) {
+			return this.isImport
+				? '⚠️ May replace normal plugin with development plugin'
+				: '⚠️ May overwrite normal plugin with development plugin';
 		}
+		if (plugin.destinationIsDevPlugin && plugin.isDevPlugin) {
+			return this.isImport
+				? '⚠️ May overwrite local dev plugin with another dev plugin'
+				: '⚠️ May overwrite destination dev plugin with local dev plugin';
+		}
+		return null;
 	}
 
 	private compareVersions(version1: string, version2: string): number {
