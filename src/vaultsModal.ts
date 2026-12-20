@@ -25,7 +25,7 @@ export class VaultChooser extends Modal {
 			text: 'Click on a vault to select it, or choose from explorer.'
 		});
 
-		// Ajouter du CSS pour les éléments cliquables
+		// Add CSS for clickable items
 		contentEl.createEl('style', {
 			text: `
             .clickable-setting {
@@ -75,10 +75,10 @@ export class VaultChooser extends Modal {
 					});
 			});
 
-		// Rendre toute la ligne cliquable
+		// Make the entire row clickable
 		setting.settingEl.addClass('clickable-setting');
 		setting.settingEl.addEventListener('click', (e) => {
-			// Éviter de déclencher si on clique déjà sur le bouton
+			// Avoid triggering if the button itself was clicked
 			if (!(e.target as HTMLElement).closest('.setting-item-control')) {
 				this.close();
 				this.onSubmit(_path);

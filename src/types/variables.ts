@@ -128,7 +128,7 @@ export const settingsList: ToggleElement[] = [
 			value: boolean
 		): Promise<void> {
 			if (value) {
-				// Enregistrer la commande
+				// Register the command
 				plugin.addCommand({
 					id: 'copy-without-markdown',
 					name: 'Copy text without markdown',
@@ -137,7 +137,7 @@ export const settingsList: ToggleElement[] = [
 					}
 				});
 			} else {
-				// Supprimer la commande
+				// Remove the command
 				app.commands.removeCommand('obsidian-my-tools:copy-without-markdown');
 			}
 		},
