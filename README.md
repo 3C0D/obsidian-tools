@@ -93,11 +93,7 @@ Select which plugins you want to export.
 ## Import to folder:
 - Move/Copy File(s)/Dir(s) To Vault or folder (folder context menu) with options to replace or increment existing file(s)/dir(s)
 - You can find the menu on folders
-- You can use the added vault switcher context menu to import to root.
 - Or the command Move/Copy File(s)/Dir(s) To Vault in palette.
-
-## Root context menu on vault switcher:
-- Inspired on Root Folder Context Menu plugin, you can have the file context menu of the vault root folder on the vault switcher.
 
 ## Delete folders by name:
 - Delete all folders with the same name across your vault
@@ -128,7 +124,6 @@ Select which plugins you want to export.
 - Access via command palette: "Copy text without markdown"
 
 ## Additional features
-- ~~Search from directory~~ (Now native in Obsidian)
 - Each part of the plugin can be disabled in settings.
 
 [^1]: For developpers, copying plugins won't copy node-modules folders, so cloned repo will be copied super fast.

@@ -3,7 +3,6 @@ import { ToolsSettingTab } from './settings.ts';
 import { DEFAULT_SETTINGS } from './types/variables.ts';
 import { showVaultChooserModal } from './utils.ts';
 import type { ToolsSettings } from 'obsidian-typings';
-import { registerVaultContextMenu } from './vaultContextMenu.ts';
 import { registerOutOfVault } from './move-ou-from-vault/move-out-menus.ts';
 import { addImportToVault } from './import-to-vault/import-to-vault.ts';
 import { registerDeleteFoldersByName } from './delete-folders-by-name/delete-folders-by-name.ts';
@@ -37,12 +36,6 @@ export default class Tools extends Plugin {
 
 		if (this.settings['import-to-vault']) {
 			addImportToVault.call(this, this.app);
-		}
-
-		// Search from directory is now native in Obsidian
-
-		if (this.settings['vault-context-menu']) {
-			this.app.workspace.onLayoutReady(registerVaultContextMenu.bind(this));
 		}
 
 		// Register the delete folders by name command if enabled

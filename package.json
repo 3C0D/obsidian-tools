@@ -34,7 +34,6 @@
 		"@typescript-eslint/eslint-plugin": "latest",
 		"@typescript-eslint/parser": "latest",
 		"eslint": "latest",
-		"monkey-around": "^2.3.0",
 		"obsidian": "*",
 		"obsidian-typings": "^3.9.5",
 		"tslib": "2.4.0",
