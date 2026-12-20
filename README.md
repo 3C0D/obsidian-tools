@@ -108,7 +108,7 @@ Select which plugins you want to export.
 ## Search folders:
 - Find all folders with the same name across your vault
 - Shows folder content information (empty or number of files/subfolders)
-- Double-click on a folder to reveal it in the explorer
+- Click or press Enter on a folder to reveal it in the explorer
 
 ## Delete empty folders:
 - Recursively find and delete all empty folders in your vault or within a specific folder

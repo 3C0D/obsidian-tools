@@ -5,15 +5,20 @@ import { App, Editor, Notice } from 'obsidian';
  * Removes: headings (#), bold (**), italic (*), code (`), links, images, etc.
  */
 export function stripBasicMarkdown(text: string): string {
-	let s = text;
+	let s = text.replace(/\r\n?/g, '\n');
 
 	// ═══════════════════════════════════════════════════════════
 	// OBSIDIAN-SPECIFIC STRIPPING (must come first)
 	// ═══════════════════════════════════════════════════════════
 
-	// Strip callouts: > [!NOTE], > [!WARNING], etc.
-	// Remove the callout marker but keep the content
-	s = s.replace(/^>\s*\[![\w-]+\].*$/gm, '');
+	// Transform callouts: > [!NOTE] Title → (NOTE) Title, > [!NOTE] → (NOTE)
+	s = s.replace(
+		/^>[ \t]*\[!([\w-]+)\][+-]?[ \t]*(.*)$/gm,
+		(_match, tag: string, title: string) => {
+			const trimmedTitle = title.trim();
+			return trimmedTitle ? `(${tag}) ${trimmedTitle}` : `(${tag})`;
+		}
+	);
 
 	// Strip embeds ![[...]] FIRST (before internal links)
 	// ![[Note]] or ![[Note|Alias]] → empty string
@@ -32,16 +37,18 @@ export function stripBasicMarkdown(text: string): string {
 	// STANDARD MARKDOWN STRIPPING
 	// ═══════════════════════════════════════════════════════════
 
-	// 0) Strip code blocks with multiple backticks (``` to `````)
+	// 0) Strip code blocks with multiple backticks (``` to `````), including languages like c++, c#, objective-c
 	// This must come before inline code stripping
-	s = s.replace(/(`{3,5})[\w]*\n([\s\S]*?)\1/g, '$2');
+	s = s.replace(/(`{3,5})[^\n]*\n([\s\S]*?)\1/g, '$2');
 
 	// 1) Strip heading hashes
 	s = s.replace(/^#{1,6}\s+/gm, '');
 
-	// 2) Unwrap bold & underline
+	// 2) Unwrap bold, underline, strikethrough & highlights (including Obsidian 1.14 colored highlights)
 	s = s.replace(/\*\*(.+?)\*\*/g, '$1');
 	s = s.replace(/__(.+?)__/g, '$1');
+	s = s.replace(/~~(.+?)~~/g, '$1');
+	s = s.replace(/==(?:(?:🔴|🟠|🟡|🟢|🔵|🟣)\s*)?(.+?)==/g, '$1');
 
 	// 3) Unwrap italic
 	s = s.replace(/\*(.+?)\*/g, '$1');
@@ -73,7 +80,7 @@ export function stripBasicMarkdown(text: string): string {
 	s = s.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
 
 	// 12) Collapse multiple blank lines
-	s = s.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n');
+	s = s.replace(/\n{3,}/g, '\n\n');
 
 	return s.trim();
 }

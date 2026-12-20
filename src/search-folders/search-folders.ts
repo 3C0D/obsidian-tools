@@ -52,7 +52,7 @@ class FolderListModal extends FuzzySuggestModal<TFolder> {
 	) {
 		super(app);
 		this.setPlaceholder(
-			`Folders named "${folderName}" (double-click to reveal in explorer)`
+			`Folders named "${folderName}" (click or Enter to reveal in explorer)`
 		);
 	}
 

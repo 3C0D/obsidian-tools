@@ -32,7 +32,13 @@ export class DeleteEmptyFoldersModal extends Modal {
 		contentEl.createEl('h2', { text: 'Delete Empty Folders Confirmation' });
 
 		const warningEl = contentEl.createEl('p');
-		warningEl.innerHTML = `<strong style="color: red;">⚠️ Warning:</strong> You are about to delete <strong>${this.folders.length}</strong> empty folder${this.folders.length !== 1 ? 's' : ''}`;
+		const warningLabel = warningEl.createEl('strong', { text: '⚠️ Warning:' });
+		warningLabel.style.color = 'red';
+		warningEl.appendText(' You are about to delete ');
+		warningEl.createEl('strong', { text: String(this.folders.length) });
+		warningEl.appendText(
+			` empty folder${this.folders.length !== 1 ? 's' : ''}`
+		);
 
 		contentEl.createEl('p', {
 			text: 'Select the empty folders you want to delete. All selected folders will be moved to trash.'
