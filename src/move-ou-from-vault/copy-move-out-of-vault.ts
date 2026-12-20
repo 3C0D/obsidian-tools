@@ -6,6 +6,8 @@ import {
 	openTransferConfirmModal
 } from '../common/transfer-modals.ts';
 import {
+	getIncrementedFilePath,
+	getTransferErrorMessage,
 	isPathInside,
 	normalizeVaultPath,
 	openDirectoryInFileManager,
@@ -192,30 +194,38 @@ async function makeCopy(
 			return { success: false, error: 'Destination is inside source folder' };
 		}
 
-		if (
+		const isSameLocation =
 			normalizeVaultPath(destinationPath) ===
-			normalizeVaultPath(normalizedFullPath)
-		) {
-			new Notice(`"${file.name}" is already at this location`, 4000);
-			return { success: false, error: 'Source and destination are identical' };
-		}
+			normalizeVaultPath(normalizedFullPath);
 
-		if (choice === 2) {
+		if (isSameLocation) {
+			if (!move && (choice === 0 || choice === 2)) {
+				destinationPath = await getIncrementedFilePath(
+					selectedPath,
+					fileName,
+					file instanceof TFolder
+				);
+			} else {
+				new Notice(`"${file.name}" is already at this location`, 4000);
+				return { success: false, error: 'Source and destination are identical' };
+			}
+		} else if (choice === 2) {
+			destinationPath = await getIncrementedFilePath(
+				selectedPath,
+				fileName,
+				file instanceof TFolder
+			);
+		} else if (choice === 0 && (await desktopFs.lstatExists(destinationPath))) {
 			destinationPath = await getIncrementedFilePath(
 				selectedPath,
 				fileName,
 				file instanceof TFolder
 			);
 		}
-		if (choice === 0 && (await desktopFs.lstatExists(destinationPath))) {
-			new Notice(
-				`Skipped "${file.name}": already exists at destination`,
-				4000
-			);
-			return { success: false, error: 'Destination already exists' };
-		}
+
 		await desktopFs.copy(normalizedFullPath, destinationPath, {
-			overwrite: choice === 1
+			overwrite: choice === 1,
+			exclusive: choice !== 1
 		});
 		if (move) {
 			await app.vault.trash(file, true);
@@ -223,36 +233,7 @@ async function makeCopy(
 		return { success: true };
 	} catch (error) {
 		console.error(`Error during file operation: ${error}`);
-		new Notice(`Failed to ${move ? 'move' : 'copy'} ${file.name}`, 4000);
+		new Notice(getTransferErrorMessage(file.name, move, error), 5000);
 		return { success: false, error: String(error) };
 	}
-}
-
-/**
- * Desktop-only helper that computes the next unused `name (N)` path via `desktopFs`.
- * When `isDirectory` is `true`, dots in the folder name are kept instead of treated as file extensions.
- */
-export async function getIncrementedFilePath(
-	selectedPath: string,
-	fileName: string,
-	isDirectory = false
-): Promise<string> {
-	const path = getNodePath();
-	const parsed = isDirectory
-		? { name: fileName, ext: '' }
-		: path.parse(fileName);
-	const baseFileName = parsed.name;
-	const extension = parsed.ext;
-	const match = baseFileName.match(/^(.*) \((\d+)\)$/);
-
-	const stem = match ? match[1] : baseFileName;
-	let version = match ? parseInt(match[2], 10) + 1 : 1;
-	let versionedFileName = `${stem} (${version})${extension}`;
-
-	while (await desktopFs.pathExists(path.join(selectedPath, versionedFileName))) {
-		version++;
-		versionedFileName = `${stem} (${version})${extension}`;
-	}
-
-	return path.join(selectedPath, versionedFileName);
 }

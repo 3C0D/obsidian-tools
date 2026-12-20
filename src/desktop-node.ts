@@ -52,6 +52,7 @@ export function getNodeOs(): typeof OsModule {
 
 export interface CopyOptions {
 	overwrite?: boolean;
+	exclusive?: boolean;
 }
 
 export interface MoveOptions {
@@ -169,9 +170,19 @@ async function isDescendantPath(parent: string, child: string): Promise<boolean>
 }
 
 /**
+ * Creates an `EEXIST` error matching Node's filesystem error shape.
+ */
+function createExistsError(dest: string): NodeJS.ErrnoException {
+	const err = new Error(`File already exists: ${dest}`) as NodeJS.ErrnoException;
+	err.code = 'EEXIST';
+	return err;
+}
+
+/**
  * Desktop-only recursive file/directory copy built on native `fs.promises`.
  * Uses `lstat` to avoid following circular or broken symlinks (recreates symlinks in place).
- * When `overwrite` is `false`, existing destination entries are silently preserved (matching `fs-extra`).
+ * When `overwrite` is `false`, existing destination entries are silently preserved unless
+ * `exclusive` is `true`, in which case `COPYFILE_EXCL` raises `EEXIST` instead of skipping.
  */
 async function copy(
 	src: string,
@@ -180,17 +191,20 @@ async function copy(
 	visitedDirs: Set<string> = new Set()
 ): Promise<void> {
 	const overwrite = options.overwrite ?? true;
+	const exclusive = Boolean(options.exclusive && !overwrite);
 	const fs = getNodeFs();
 	const path = getNodePath();
 	const srcLstats = await fs.promises.lstat(src);
 	const destLstats = await lstatExists(dest);
 
 	if (destLstats && (await isSameEntry(src, dest, srcLstats, destLstats))) {
+		if (exclusive) throw createExistsError(dest);
 		return;
 	}
 
 	if (srcLstats.isSymbolicLink()) {
 		if (!overwrite && destLstats) {
+			if (exclusive) throw createExistsError(dest);
 			return;
 		}
 		await ensureDir(path.dirname(dest));
@@ -217,6 +231,7 @@ async function copy(
 		visitedDirs.add(canonicalSrc);
 		try {
 			if (destLstats && !destLstats.isDirectory()) {
+				if (exclusive) throw createExistsError(dest);
 				if (!overwrite) return;
 				await remove(dest);
 			}
@@ -226,7 +241,7 @@ async function copy(
 				await copy(
 					path.join(src, entry),
 					path.join(dest, entry),
-					{ overwrite },
+					{ overwrite, exclusive },
 					visitedDirs
 				);
 			}
@@ -236,11 +251,15 @@ async function copy(
 		return;
 	}
 
-	if (!overwrite && destLstats) {
+	if (!overwrite && destLstats && !exclusive) {
 		return;
 	}
 	await ensureDir(path.dirname(dest));
-	await fs.promises.copyFile(src, dest);
+	await fs.promises.copyFile(
+		src,
+		dest,
+		exclusive ? fs.constants.COPYFILE_EXCL : 0
+	);
 }
 
 /**
@@ -270,7 +289,7 @@ async function move(
 	}
 
 	if (destLstats && !overwrite) {
-		throw new Error(`Destination already exists: ${dest}`);
+		throw createExistsError(dest);
 	}
 
 	await ensureDir(path.dirname(dest));
@@ -294,7 +313,7 @@ async function move(
 			await fs.promises.rename(src, dest);
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException)?.code === 'EXDEV') {
-				await copy(src, dest, { overwrite });
+				await copy(src, dest, { overwrite, exclusive: !overwrite });
 				await remove(src);
 			} else {
 				throw error;

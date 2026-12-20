@@ -1,12 +1,13 @@
 import { App, type EventRef, Menu, Notice, Platform, TFolder } from 'obsidian';
 import { desktopFs, getNodePath } from '../desktop-node.ts';
 import type Tools from '../main.ts';
-import { getIncrementedFilePath } from '../move-ou-from-vault/copy-move-out-of-vault.ts';
 import {
 	openImportSourceModal,
 	openTransferConfirmModal
 } from '../common/transfer-modals.ts';
 import {
+	getIncrementedFilePath,
+	getTransferErrorMessage,
 	getVaultBasePath,
 	isPathInside,
 	normalizeVaultPath,
@@ -147,42 +148,79 @@ async function entryNeedsSanitization(srcPath: string): Promise<boolean> {
 }
 
 /**
- * Recursively copies a directory on desktop while sanitizing unsafe file and folder names,
- * aborting on post-sanitization name collisions and counting renamed or skipped entries.
+ * Recursively copies a directory on desktop while sanitizing unsafe file and folder names.
+ * Exact (non-renamed) entries are processed first so sanitized siblings auto-increment instead of colliding,
+ * and existing destination files are also auto-incremented when `overwrite` is `false` so nothing is skipped or lost.
  */
 async function copyDirectorySanitized(
 	srcDir: string,
 	destDir: string,
 	overwrite: boolean,
-	stats: { renamedCount: number; skippedCount: number }
+	stats: { renamedCount: number; incrementedCount: number }
 ): Promise<void> {
 	const path = getNodePath();
 	await desktopFs.ensureDir(destDir);
 	const children = await desktopFs.readdir(srcDir);
-	const seen = new Set<string>();
+	const entries: {
+		child: string;
+		childSrc: string;
+		isDir: boolean;
+		safeName: string;
+	}[] = [];
 
 	for (const child of children) {
 		const childSrc = path.join(srcDir, child);
 		const childStats = await desktopFs.lstat(childSrc);
 		const isDir = childStats.isDirectory();
-		const safeName = sanitizeObsidianName(child, isDir);
-		const key = collisionKey(safeName);
-		if (seen.has(key)) {
-			throw new Error(`Name collision after sanitizing: ${child}`);
-		}
-		seen.add(key);
+		entries.push({
+			child,
+			childSrc,
+			isDir,
+			safeName: sanitizeObsidianName(child, isDir)
+		});
+	}
 
+	// Process unmodified names first so colliding sanitized siblings receive the (N) suffix
+	entries.sort((a, b) => {
+		const aExact = a.safeName === a.child ? 0 : 1;
+		const bExact = b.safeName === b.child ? 0 : 1;
+		return aExact - bExact || a.child.localeCompare(b.child);
+	});
+
+	const seen = new Set<string>();
+	const isReserved = (name: string): boolean => seen.has(collisionKey(name));
+
+	for (const { child, childSrc, isDir, safeName } of entries) {
 		if (safeName !== child) stats.renamedCount++;
-		const childDest = path.join(destDir, safeName);
+
+		let targetName = safeName;
+		let childDest = path.join(destDir, targetName);
+		const existingDestStats = await desktopFs.lstatExists(childDest);
+		const mustIncrement =
+			isReserved(targetName) ||
+			(!overwrite &&
+				existingDestStats !== null &&
+				(!isDir || !existingDestStats.isDirectory()));
+
+		if (mustIncrement) {
+			childDest = await getIncrementedFilePath(
+				destDir,
+				targetName,
+				isDir,
+				isReserved
+			);
+			targetName = path.basename(childDest);
+			stats.incrementedCount++;
+		}
+		seen.add(collisionKey(targetName));
 
 		if (isDir) {
 			await copyDirectorySanitized(childSrc, childDest, overwrite, stats);
 		} else {
-			if (!overwrite && (await desktopFs.lstatExists(childDest))) {
-				stats.skippedCount++;
-				continue;
-			}
-			await desktopFs.copy(childSrc, childDest, { overwrite });
+			await desktopFs.copy(childSrc, childDest, {
+				overwrite,
+				exclusive: !overwrite
+			});
 		}
 	}
 }
@@ -194,24 +232,42 @@ async function processFiles(
 	pastOption = 0
 ): Promise<void> {
 	const path = getNodePath();
-	const renameStats = { renamedCount: 0 };
+	const renameStats = { renamedCount: 0, incrementedCount: 0 };
 	const seenTopLevel = new Set<string>();
+	const isReservedTop = (name: string): boolean =>
+		seenTopLevel.has(collisionKey(name));
 
+	// Prepare entries and process unmodified names first so sanitized siblings increment cleanly
+	const prepared: {
+		srcPath: string;
+		rawName: string;
+		isDir: boolean;
+		safeName: string;
+	}[] = [];
 	for (const srcPath of selectedPaths) {
 		const rawName = path.basename(srcPath);
 		try {
 			const srcStats = await desktopFs.lstat(srcPath);
 			const isDir = srcStats.isDirectory();
-			const safeName = sanitizeObsidianName(rawName, isDir);
+			prepared.push({
+				srcPath,
+				rawName,
+				isDir,
+				safeName: sanitizeObsidianName(rawName, isDir)
+			});
+		} catch (err) {
+			console.warn(`Error ${move ? 'moving' : 'copying'} ${rawName}: ${err}`);
+			new Notice(`Failed to ${move ? 'move' : 'copy'} ${rawName} to vault`);
+		}
+	}
+	prepared.sort((a, b) => {
+		const aExact = a.safeName === a.rawName ? 0 : 1;
+		const bExact = b.safeName === b.rawName ? 0 : 1;
+		return aExact - bExact;
+	});
 
-			if (
-				normalizeVaultPath(path.join(destinationPath, safeName)) ===
-				normalizeVaultPath(srcPath)
-			) {
-				new Notice(`"${rawName}" is already at this location`, 4000);
-				continue;
-			}
-
+	for (const { srcPath, rawName, isDir, safeName } of prepared) {
+		try {
 			if (
 				isDir &&
 				(normalizeVaultPath(destinationPath) === normalizeVaultPath(srcPath) ||
@@ -221,28 +277,40 @@ async function processFiles(
 				continue;
 			}
 
-			if (pastOption !== 2) {
-				const topKey = collisionKey(safeName);
-				if (seenTopLevel.has(topKey)) {
-					throw new Error(`Name collision after sanitizing: ${rawName}`);
-				}
-				seenTopLevel.add(topKey);
+			let destination = path.join(destinationPath, safeName);
+			const isSameLocation =
+				normalizeVaultPath(destination) === normalizeVaultPath(srcPath);
+			const needsIncrement =
+				pastOption === 2 ||
+				isReservedTop(safeName) ||
+				(isSameLocation && !move && pastOption !== 1) ||
+				(pastOption === 0 &&
+					!isSameLocation &&
+					(await desktopFs.lstatExists(destination)) !== null);
+
+			if (isSameLocation && (move || pastOption === 1)) {
+				new Notice(`"${rawName}" is already at this location`, 4000);
+				continue;
 			}
 
-			let destination = path.join(destinationPath, safeName);
-			if (pastOption === 2) {
+			if (needsIncrement) {
 				destination = await getIncrementedFilePath(
 					destinationPath,
 					safeName,
-					isDir
+					isDir,
+					isReservedTop
 				);
+				if (pastOption !== 2) renameStats.incrementedCount++;
 			}
+
+			const finalName = path.basename(destination);
+			seenTopLevel.add(collisionKey(finalName));
 
 			const overwrite = pastOption === 1;
 			if (isDir && (await entryNeedsSanitization(srcPath))) {
 				const folderStats = {
 					renamedCount: safeName !== rawName ? 1 : 0,
-					skippedCount: 0
+					incrementedCount: 0
 				};
 				await copyDirectorySanitized(
 					srcPath,
@@ -251,35 +319,37 @@ async function processFiles(
 					folderStats
 				);
 				renameStats.renamedCount += folderStats.renamedCount;
+				renameStats.incrementedCount += folderStats.incrementedCount;
 				if (move) {
-					if (folderStats.skippedCount > 0) {
-						new Notice(
-							`Kept source folder "${rawName}" because ${folderStats.skippedCount} file(s) already existed at destination`,
-							5000
-						);
-					} else {
-						await desktopFs.remove(srcPath);
-					}
+					await desktopFs.remove(srcPath);
 				}
 			} else if (move) {
 				await desktopFs.move(srcPath, destination, { overwrite });
 				if (safeName !== rawName) renameStats.renamedCount++;
 			} else {
-				await desktopFs.copy(srcPath, destination, { overwrite });
+				await desktopFs.copy(srcPath, destination, {
+					overwrite,
+					exclusive: !overwrite
+				});
 				if (safeName !== rawName) renameStats.renamedCount++;
 			}
 
-			const finalName = path.basename(destination);
 			new Notice(`Successfully ${move ? 'moved' : 'copied'} ${finalName} to vault`);
 		} catch (err) {
 			console.warn(`Error ${move ? 'moving' : 'copying'} ${rawName}: ${err}`);
-			new Notice(`Failed to ${move ? 'move' : 'copy'} ${rawName} to vault`);
+			new Notice(getTransferErrorMessage(rawName, move, err), 5000);
 		}
 	}
 
 	if (renameStats.renamedCount > 0) {
 		new Notice(
 			`Adjusted ${renameStats.renamedCount} name${renameStats.renamedCount !== 1 ? 's' : ''} to remove invalid Obsidian characters (# ^ [ ] |).`,
+			5000
+		);
+	}
+	if (renameStats.incrementedCount > 0) {
+		new Notice(
+			`Auto-incremented ${renameStats.incrementedCount} conflicting name${renameStats.incrementedCount !== 1 ? 's' : ''} to keep all files.`,
 			5000
 		);
 	}

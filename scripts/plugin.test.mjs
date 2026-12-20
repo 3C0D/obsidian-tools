@@ -255,30 +255,89 @@ async function runTests() {
 		}
 	});
 
-	// 4. import-to-vault copyDirectorySanitized collision & broken symlink safety
-	await test('copyDirectorySanitized rejects post-sanitization collisions and skips broken symlinks safely', async () => {
-		const { copyDirectorySanitized, entryNeedsSanitization } = await loadTsModule(
+	// 4. getIncrementedFilePath, exclusive copy (COPYFILE_EXCL), and error formatting
+	await test('getIncrementedFilePath, exclusive COPYFILE_EXCL, and getTransferErrorMessage work cleanly', async () => {
+		const { getIncrementedFilePath, getTransferErrorMessage } = await loadTsModule('src/utils.ts', {
+			obsidianMock: obsidianDesktop
+		});
+		const { desktopFs } = await loadTsModule('src/desktop-node.ts', {
+			obsidianMock: obsidianDesktop
+		});
+		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'obsidian-tools-inc-'));
+		try {
+			fs.writeFileSync(path.join(tmp, 'note.md'), '0');
+			fs.symlinkSync('missing.md', path.join(tmp, 'note (1).md'));
+			assert.equal(
+				await getIncrementedFilePath(tmp, 'note.md', false),
+				path.join(tmp, 'note (2).md')
+			);
+
+			const reserved = new Set(['note (2).md']);
+			assert.equal(
+				await getIncrementedFilePath(tmp, 'note.md', false, (n) => reserved.has(n)),
+				path.join(tmp, 'note (3).md')
+			);
+
+			fs.mkdirSync(path.join(tmp, 'v1.2'));
+			assert.equal(
+				await getIncrementedFilePath(tmp, 'v1.2', true),
+				path.join(tmp, 'v1.2 (1)')
+			);
+
+			// exclusive: true raises EEXIST instead of skipping
+			const src = path.join(tmp, 'src.md');
+			fs.writeFileSync(src, 'new-content');
+			let copyErr = null;
+			try {
+				await desktopFs.copy(src, path.join(tmp, 'note.md'), { overwrite: false, exclusive: true });
+			} catch (err) {
+				copyErr = err;
+			}
+			assert.equal(copyErr?.code, 'EEXIST');
+			assert.equal(fs.readFileSync(path.join(tmp, 'note.md'), 'utf8'), '0');
+			assert.ok(
+				getTransferErrorMessage('note.md', false, copyErr).includes(
+					'destination file already exists (possibly from sync). Operation cancelled, please try again.'
+				)
+			);
+			assert.equal(
+				getTransferErrorMessage('note.md', true, new Error('disk full')),
+				'Failed to move "note.md". Operation cancelled, please try again.'
+			);
+
+			// move with overwrite=false also raises code EEXIST
+			await assert.rejects(
+				() => desktopFs.move(src, path.join(tmp, 'note.md'), { overwrite: false }),
+				(err) => err && err.code === 'EEXIST'
+			);
+		} finally {
+			fs.rmSync(tmp, { recursive: true, force: true });
+		}
+	});
+
+	// 5. import-to-vault copyDirectorySanitized & processFiles auto-increment + broken symlink safety
+	await test('import-to-vault auto-increments collisions and same-folder copies without data loss', async () => {
+		const { copyDirectorySanitized, entryNeedsSanitization, processFiles } = await loadTsModule(
 			'src/import-to-vault/import-to-vault.ts',
 			{
 				obsidianMock: obsidianDesktop,
-				appendSource: 'export { copyDirectorySanitized, entryNeedsSanitization };'
+				appendSource: 'export { copyDirectorySanitized, entryNeedsSanitization, processFiles };'
 			}
 		);
 		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'obsidian-tools-import-'));
 		try {
+			// Two source siblings sanitizing to the same name: exact name wins, sanitized one increments
 			const collisionSrc = path.join(tmp, 'collision');
 			const collisionDest = path.join(tmp, 'collision-dest');
 			fs.mkdirSync(collisionSrc);
-			fs.writeFileSync(path.join(collisionSrc, 'a#.md'), 'one');
-			fs.writeFileSync(path.join(collisionSrc, 'a.md'), 'two');
-			await assert.rejects(
-				() =>
-					copyDirectorySanitized(collisionSrc, collisionDest, false, {
-						renamedCount: 0,
-						skippedCount: 0
-					}),
-				/Name collision after sanitizing/
-			);
+			fs.writeFileSync(path.join(collisionSrc, 'a#.md'), 'sanitized');
+			fs.writeFileSync(path.join(collisionSrc, 'a.md'), 'original');
+			const collisionStats = { renamedCount: 0, incrementedCount: 0 };
+			await copyDirectorySanitized(collisionSrc, collisionDest, false, collisionStats);
+			assert.equal(collisionStats.renamedCount, 1);
+			assert.equal(collisionStats.incrementedCount, 1);
+			assert.equal(fs.readFileSync(path.join(collisionDest, 'a.md'), 'utf8'), 'original');
+			assert.equal(fs.readFileSync(path.join(collisionDest, 'a (1).md'), 'utf8'), 'sanitized');
 
 			const symSrc = path.join(tmp, 'sym-src');
 			fs.mkdirSync(symSrc);
@@ -287,17 +346,85 @@ async function runTests() {
 			fs.symlinkSync('missing.md', path.join(symSrc, 'bad#.md'));
 			assert.equal(await entryNeedsSanitization(symSrc), true);
 
-			// Existing destination file when overwrite=false records skippedCount
-			const skipSrc = path.join(tmp, 'skip-src');
-			const skipDest = path.join(tmp, 'skip-dest');
-			fs.mkdirSync(skipSrc);
-			fs.mkdirSync(skipDest);
-			fs.writeFileSync(path.join(skipSrc, 'note#1.md'), 'src');
-			fs.writeFileSync(path.join(skipDest, 'note1.md'), 'existing');
-			const stats = { renamedCount: 0, skippedCount: 0 };
-			await copyDirectorySanitized(skipSrc, skipDest, false, stats);
-			assert.equal(stats.skippedCount, 1);
-			assert.equal(fs.readFileSync(path.join(skipDest, 'note1.md'), 'utf8'), 'existing');
+			// Existing destination file when overwrite=false auto-increments instead of skipping
+			const incSrc = path.join(tmp, 'inc-src');
+			const incDest = path.join(tmp, 'inc-dest');
+			fs.mkdirSync(incSrc);
+			fs.mkdirSync(incDest);
+			fs.writeFileSync(path.join(incSrc, 'note#1.md'), 'src');
+			fs.writeFileSync(path.join(incDest, 'note1.md'), 'existing');
+			const incStats = { renamedCount: 0, incrementedCount: 0 };
+			await copyDirectorySanitized(incSrc, incDest, false, incStats);
+			assert.equal(incStats.renamedCount, 1);
+			assert.equal(incStats.incrementedCount, 1);
+			assert.equal(fs.readFileSync(path.join(incDest, 'note1.md'), 'utf8'), 'existing');
+			assert.equal(fs.readFileSync(path.join(incDest, 'note1 (1).md'), 'utf8'), 'src');
+
+			// Copying a file into its own folder auto-increments (Windows Copy-Paste behavior)
+			const sameDir = path.join(tmp, 'same');
+			fs.mkdirSync(sameDir);
+			const sameFile = path.join(sameDir, 'doc.md');
+			fs.writeFileSync(sameFile, 'content');
+			await processFiles([sameFile], sameDir, false, 0);
+			assert.equal(fs.readFileSync(path.join(sameDir, 'doc.md'), 'utf8'), 'content');
+			assert.equal(fs.readFileSync(path.join(sameDir, 'doc (1).md'), 'utf8'), 'content');
+
+			// Moving a file into its own folder stays a safe no-op
+			await processFiles([sameFile], sameDir, true, 0);
+			assert.equal(fs.readFileSync(path.join(sameDir, 'doc.md'), 'utf8'), 'content');
+			assert.equal(fs.existsSync(path.join(sameDir, 'doc (2).md')), false);
+
+			// Moving a folder with colliding sanitized children keeps ALL files
+			const moveSrc = path.join(tmp, 'move-src');
+			const moveDestRoot = path.join(tmp, 'move-dest-root');
+			fs.mkdirSync(moveSrc);
+			fs.mkdirSync(moveDestRoot);
+			fs.writeFileSync(path.join(moveSrc, 'x#.md'), 'from-hash');
+			fs.writeFileSync(path.join(moveSrc, 'x^.md'), 'from-caret');
+			await processFiles([moveSrc], moveDestRoot, true, 0);
+			assert.equal(fs.existsSync(moveSrc), false);
+			const movedFiles = fs.readdirSync(path.join(moveDestRoot, 'move-src')).sort();
+			assert.deepEqual(movedFiles, ['x (1).md', 'x.md']);
+		} finally {
+			fs.rmSync(tmp, { recursive: true, force: true });
+		}
+	});
+
+	// 6. export makeCopy auto-increment on same-folder copy & unexpected destination conflict
+	await test('export makeCopy auto-increments on same-location copy and choice=0 conflicts', async () => {
+		const { makeCopy } = await loadTsModule(
+			'src/move-ou-from-vault/copy-move-out-of-vault.ts',
+			{
+				obsidianMock: obsidianDesktop,
+				appendSource: 'export { makeCopy };'
+			}
+		);
+		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'obsidian-tools-export-'));
+		try {
+			const srcFile = path.join(tmp, 'exp.md');
+			fs.writeFileSync(srcFile, 'payload');
+			const trashed = [];
+			const app = {
+				vault: {
+					trash: async (f) => { trashed.push(f.name); }
+				}
+			};
+			const fakeFile = { name: 'exp.md', path: 'exp.md' };
+
+			// Copy to same directory auto-increments to exp (1).md
+			const r1 = await makeCopy(app, fakeFile, 'exp.md', tmp, srcFile, srcFile, 0, false);
+			assert.equal(r1.success, true);
+			assert.equal(fs.readFileSync(path.join(tmp, 'exp (1).md'), 'utf8'), 'payload');
+
+			// Export with choice=0 when destination already exists auto-increments and safely trashes source on move
+			const outDir = path.join(tmp, 'out');
+			fs.mkdirSync(outDir);
+			fs.writeFileSync(path.join(outDir, 'exp.md'), 'existing');
+			const r2 = await makeCopy(app, fakeFile, 'exp.md', outDir, srcFile, path.join(outDir, 'exp.md'), 0, true);
+			assert.equal(r2.success, true);
+			assert.equal(fs.readFileSync(path.join(outDir, 'exp.md'), 'utf8'), 'existing');
+			assert.equal(fs.readFileSync(path.join(outDir, 'exp (1).md'), 'utf8'), 'payload');
+			assert.deepEqual(trashed, ['exp.md']);
 		} finally {
 			fs.rmSync(tmp, { recursive: true, force: true });
 		}

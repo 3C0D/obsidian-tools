@@ -271,6 +271,55 @@ export function getVaultPaths(app: App): string[] {
 	return [];
 }
 
+/**
+ * Desktop-only helper that computes the next unused `name (N)` path via `desktopFs`.
+ * Uses `lstatExists` so broken symlinks are treated as occupied. When `isDirectory` is `true`,
+ * dots in the folder name are preserved instead of treated as file extensions.
+ */
+export async function getIncrementedFilePath(
+	selectedPath: string,
+	fileName: string,
+	isDirectory = false,
+	isReserved?: (candidateName: string) => boolean
+): Promise<string> {
+	const path = getNodePath();
+	const parsed = isDirectory
+		? { name: fileName, ext: '' }
+		: path.parse(fileName);
+	const baseFileName = parsed.name;
+	const extension = parsed.ext;
+	const match = baseFileName.match(/^(.*) \((\d+)\)$/);
+
+	const stem = match ? match[1] : baseFileName;
+	let version = match ? parseInt(match[2], 10) + 1 : 1;
+	let versionedFileName = `${stem} (${version})${extension}`;
+
+	while (
+		(await desktopFs.lstatExists(path.join(selectedPath, versionedFileName))) ||
+		Boolean(isReserved?.(versionedFileName))
+	) {
+		version++;
+		versionedFileName = `${stem} (${version})${extension}`;
+	}
+
+	return path.join(selectedPath, versionedFileName);
+}
+
+/**
+ * Desktop-only helper that formats a concise transfer failure notice.
+ * Uses a specific message when a destination entry appeared unexpectedly (`EEXIST`).
+ */
+export function getTransferErrorMessage(
+	name: string,
+	move: boolean,
+	error: unknown
+): string {
+	if ((error as NodeJS.ErrnoException)?.code === 'EEXIST') {
+		return `"${name}": destination file already exists (possibly from sync). Operation cancelled, please try again.`;
+	}
+	return `Failed to ${move ? 'move' : 'copy'} "${name}". Operation cancelled, please try again.`;
+}
+
 export function showVaultChooserModal(this: Tools, app: App, isImport: boolean): void {
 	if (Platform.isMobile) return;
 
