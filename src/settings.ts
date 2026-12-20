@@ -112,11 +112,18 @@ export class ToolsSettingTab extends PluginSettingTab {
 		const { containerEl: El } = this;
 		El.empty();
 		El.createEl('h2', { text: 'My tools' });
-		this.addSettingsToggleHandlers(El, this.getVisibleSettings());
+
+		let updateExportVisibility: (() => void) | undefined;
+		this.addSettingsToggleHandlers(El, this.getVisibleSettings(), (key) => {
+			if (key === 'move-out-from-vault') {
+				updateExportVisibility?.();
+			}
+		});
 
 		if (!Platform.isMobile) {
-			El.createEl('h3', { text: 'Transfer & Export' });
-			new Setting(El)
+			const exportSectionEl = El.createDiv();
+			exportSectionEl.createEl('h3', { text: 'Transfer & Export' });
+			new Setting(exportSectionEl)
 				.setName('Open destination folder after export')
 				.setDesc(
 					'Automatically open the destination folder in your OS file manager after transferring files out of the vault.'
@@ -129,10 +136,23 @@ export class ToolsSettingTab extends PluginSettingTab {
 							await this.plugin.saveSettings();
 						});
 				});
+
+			updateExportVisibility = () => {
+				exportSectionEl.style.display = this.plugin.settings[
+					'move-out-from-vault'
+				]
+					? ''
+					: 'none';
+			};
+			updateExportVisibility();
 		}
 	}
 
-	addSettingsToggleHandlers(El: HTMLElement, items: ToggleElement[]): void {
+	addSettingsToggleHandlers(
+		El: HTMLElement,
+		items: ToggleElement[],
+		onToggle?: (key: keyof toToggle, value: boolean) => void
+	): void {
 		for (const el of items) {
 			const setting = new Setting(El);
 			setting
@@ -140,9 +160,11 @@ export class ToolsSettingTab extends PluginSettingTab {
 					toggle
 						.setValue(this.plugin.settings[el.setting as keyof toToggle])
 						.onChange(async (value) => {
-							this.plugin.settings[el.setting as keyof toToggle] = value;
+							const key = el.setting as keyof toToggle;
+							this.plugin.settings[key] = value;
 							await this.plugin.saveSettings();
 							await el.callback.call(this, this.app, this.plugin, value);
+							onToggle?.(key, value);
 						});
 				})
 				.setName(el.name);

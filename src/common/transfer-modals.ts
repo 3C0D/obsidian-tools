@@ -18,6 +18,7 @@ export interface TransferConfirmOptions {
 	itemCount: number;
 	destinationLabel: string;
 	conflictingNames: string[];
+	attachedConflictingNames?: string[];
 	attachedLinks?: TFile[];
 	initialMove?: boolean;
 	openFolderAfter?: boolean;
@@ -248,8 +249,23 @@ class TransferConfirmModal extends Modal {
 	) {
 		super(app);
 		this.move = options.initialMove ?? false;
-		this.includeAttached = true;
+		this.includeAttached = false;
 		this.openFolderAfter = options.openFolderAfter ?? true;
+	}
+
+	private getActiveConflicts(): string[] {
+		if (
+			!this.includeAttached ||
+			!this.options.attachedConflictingNames?.length
+		) {
+			return this.options.conflictingNames;
+		}
+		return [
+			...new Set([
+				...this.options.conflictingNames,
+				...this.options.attachedConflictingNames
+			])
+		];
 	}
 
 	private finish(collisionMode: 'none' | 'overwrite' | 'increment' | null): void {
@@ -274,7 +290,6 @@ class TransferConfirmModal extends Modal {
 		this.modalEl.style.width = '520px';
 
 		const isImport = this.options.mode === 'import';
-		const hasConflicts = this.options.conflictingNames.length > 0;
 		const attachedLinks = this.options.attachedLinks ?? [];
 
 		contentEl.createEl('h2', {
@@ -287,6 +302,58 @@ class TransferConfirmModal extends Modal {
 		summary.setText(
 			`${this.options.itemCount} item${this.options.itemCount !== 1 ? 's' : ''} → ${this.options.destinationLabel}`
 		);
+
+		const footerEl = contentEl.createDiv();
+		const renderConflictsAndActions = (): void => {
+			footerEl.empty();
+			this.proceedBtn = null;
+			const activeConflicts = this.getActiveConflicts();
+
+			if (activeConflicts.length > 0) {
+				const warningEl = footerEl.createEl('p');
+				warningEl.createEl('strong', {
+					text: '⚠️ Already exists at destination: '
+				}).style.color = 'var(--text-warning)';
+				const preview = activeConflicts.slice(0, 5).join(', ');
+				const extra =
+					activeConflicts.length > 5
+						? ` (+${activeConflicts.length - 5} more)`
+						: '';
+				warningEl.appendText(`${preview}${extra}`);
+
+				new Setting(footerEl)
+					.addButton((btn) =>
+						btn
+							.setButtonText('Overwrite')
+							.setWarning()
+							.setTooltip(
+								'Replace existing files and merge existing folders (extra files inside destination folders are kept)'
+							)
+							.onClick(() => this.finish('overwrite'))
+					)
+					.addButton((btn) =>
+						btn
+							.setButtonText('Increment')
+							.setCta()
+							.setTooltip('Keep both by numbering the transferred item(s)')
+							.onClick(() => this.finish('increment'))
+					)
+					.addButton((btn) =>
+						btn.setButtonText('Cancel').onClick(() => this.finish(null))
+					);
+			} else {
+				new Setting(footerEl)
+					.addButton((btn) => {
+						this.proceedBtn = btn;
+						btn.setButtonText(this.move ? 'Move' : 'Copy')
+							.setCta()
+							.onClick(() => this.finish('none'));
+					})
+					.addButton((btn) =>
+						btn.setButtonText('Cancel').onClick(() => this.finish(null))
+					);
+			}
+		};
 
 		new Setting(contentEl)
 			.setName('Move instead of copy')
@@ -307,10 +374,13 @@ class TransferConfirmModal extends Modal {
 		if (!isImport && attachedLinks.length > 0) {
 			new Setting(contentEl)
 				.setName(`Include attached resolved links (${attachedLinks.length})`)
-				.setDesc('Also transfer linked notes, images, and attachments.')
+				.setDesc(
+					'Also transfer linked notes, images, and attachments (with Move, shared links may be trashed).'
+				)
 				.addToggle((toggle) =>
 					toggle.setValue(this.includeAttached).onChange((value) => {
 						this.includeAttached = value;
+						renderConflictsAndActions();
 					})
 				);
 		}
@@ -329,48 +399,9 @@ class TransferConfirmModal extends Modal {
 				);
 		}
 
-		if (hasConflicts) {
-			const warningEl = contentEl.createEl('p');
-			warningEl.createEl('strong', {
-				text: '⚠️ Already exists at destination: '
-			}).style.color = 'var(--text-warning)';
-			const preview = this.options.conflictingNames.slice(0, 5).join(', ');
-			const extra =
-				this.options.conflictingNames.length > 5
-					? ` (+${this.options.conflictingNames.length - 5} more)`
-					: '';
-			warningEl.appendText(`${preview}${extra}`);
-
-			new Setting(contentEl)
-				.addButton((btn) =>
-					btn
-						.setButtonText('Overwrite')
-						.setWarning()
-						.setTooltip('Replace existing files or folders at destination')
-						.onClick(() => this.finish('overwrite'))
-				)
-				.addButton((btn) =>
-					btn
-						.setButtonText('Increment')
-						.setCta()
-						.setTooltip('Keep both by numbering the transferred item(s)')
-						.onClick(() => this.finish('increment'))
-				)
-				.addButton((btn) =>
-					btn.setButtonText('Cancel').onClick(() => this.finish(null))
-				);
-		} else {
-			new Setting(contentEl)
-				.addButton((btn) => {
-					this.proceedBtn = btn;
-					btn.setButtonText(this.move ? 'Move' : 'Copy')
-						.setCta()
-						.onClick(() => this.finish('none'));
-				})
-				.addButton((btn) =>
-					btn.setButtonText('Cancel').onClick(() => this.finish(null))
-				);
-		}
+		// Append footer after toggles so conflict warnings and action buttons stay at the bottom
+		contentEl.appendChild(footerEl);
+		renderConflictsAndActions();
 	}
 
 	onClose(): void {

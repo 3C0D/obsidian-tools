@@ -45,6 +45,7 @@ export async function moveOutOfVault(
 
 	const attached = new Set<TFile>();
 	const conflictingNames: string[] = [];
+	const selectedPaths = new Set(files.map((f) => f.path));
 
 	for (const file of files) {
 		const links = await hasResolvedLinks(app, file);
@@ -54,11 +55,20 @@ export async function moveOutOfVault(
 		}
 	}
 
+	const attachedConflictingNames: string[] = [];
+	for (const link of attached) {
+		if (selectedPaths.has(link.path)) continue;
+		if (await fileAlreadyInDest(app, link, selectedPath)) {
+			attachedConflictingNames.push(link.name);
+		}
+	}
+
 	const result = await openTransferConfirmModal(app, {
 		mode: 'export',
 		itemCount: files.length,
 		destinationLabel: selectedPath,
 		conflictingNames,
+		attachedConflictingNames,
 		attachedLinks: Array.from(attached),
 		initialMove: false,
 		openFolderAfter: plugin.settings.openFolderAfterExport,
@@ -182,12 +192,27 @@ async function makeCopy(
 			return { success: false, error: 'Destination is inside source folder' };
 		}
 
+		if (
+			normalizeVaultPath(destinationPath) ===
+			normalizeVaultPath(normalizedFullPath)
+		) {
+			new Notice(`"${file.name}" is already at this location`, 4000);
+			return { success: false, error: 'Source and destination are identical' };
+		}
+
 		if (choice === 2) {
 			destinationPath = await getIncrementedFilePath(
 				selectedPath,
 				fileName,
 				file instanceof TFolder
 			);
+		}
+		if (choice === 0 && (await desktopFs.lstatExists(destinationPath))) {
+			new Notice(
+				`Skipped "${file.name}": already exists at destination`,
+				4000
+			);
+			return { success: false, error: 'Destination already exists' };
 		}
 		await desktopFs.copy(normalizedFullPath, destinationPath, {
 			overwrite: choice === 1

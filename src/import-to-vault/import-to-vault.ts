@@ -1,4 +1,4 @@
-import { App, type EventRef, Menu, Notice, TFolder } from 'obsidian';
+import { App, type EventRef, Menu, Notice, Platform, TFolder } from 'obsidian';
 import { desktopFs, getNodePath } from '../desktop-node.ts';
 import type Tools from '../main.ts';
 import { getIncrementedFilePath } from '../move-ou-from-vault/copy-move-out-of-vault.ts';
@@ -115,12 +115,23 @@ export async function importToVault(app: App, postPath?: string): Promise<void> 
 }
 
 /**
+ * Returns a filesystem-appropriate key for detecting filename collisions after sanitization.
+ */
+function collisionKey(name: string): string {
+	return Platform.isWin || Platform.isMacOS ? name.toLowerCase() : name;
+}
+
+/**
  * Recursively checks whether a file or any descendant inside a folder needs Obsidian character sanitization (desktop-only `fs`).
+ * Uses `lstat` so broken or circular symlinks are neither followed nor crash the check.
  */
 async function entryNeedsSanitization(srcPath: string): Promise<boolean> {
 	const path = getNodePath();
-	const stats = await desktopFs.stat(srcPath);
+	const stats = await desktopFs.lstat(srcPath);
 	const rawName = path.basename(srcPath);
+	if (stats.isSymbolicLink()) {
+		return sanitizeObsidianName(rawName, false) !== rawName;
+	}
 	if (sanitizeObsidianName(rawName, stats.isDirectory()) !== rawName) {
 		return true;
 	}
@@ -136,29 +147,41 @@ async function entryNeedsSanitization(srcPath: string): Promise<boolean> {
 }
 
 /**
- * Recursively copies a directory on desktop while sanitizing unsafe file and folder names and counting renames.
+ * Recursively copies a directory on desktop while sanitizing unsafe file and folder names,
+ * aborting on post-sanitization name collisions and counting renamed or skipped entries.
  */
 async function copyDirectorySanitized(
 	srcDir: string,
 	destDir: string,
 	overwrite: boolean,
-	stats: { renamedCount: number }
+	stats: { renamedCount: number; skippedCount: number }
 ): Promise<void> {
 	const path = getNodePath();
 	await desktopFs.ensureDir(destDir);
 	const children = await desktopFs.readdir(srcDir);
+	const seen = new Set<string>();
 
 	for (const child of children) {
 		const childSrc = path.join(srcDir, child);
-		const childStats = await desktopFs.stat(childSrc);
+		const childStats = await desktopFs.lstat(childSrc);
 		const isDir = childStats.isDirectory();
 		const safeName = sanitizeObsidianName(child, isDir);
+		const key = collisionKey(safeName);
+		if (seen.has(key)) {
+			throw new Error(`Name collision after sanitizing: ${child}`);
+		}
+		seen.add(key);
+
 		if (safeName !== child) stats.renamedCount++;
 		const childDest = path.join(destDir, safeName);
 
 		if (isDir) {
 			await copyDirectorySanitized(childSrc, childDest, overwrite, stats);
 		} else {
+			if (!overwrite && (await desktopFs.lstatExists(childDest))) {
+				stats.skippedCount++;
+				continue;
+			}
 			await desktopFs.copy(childSrc, childDest, { overwrite });
 		}
 	}
@@ -172,14 +195,22 @@ async function processFiles(
 ): Promise<void> {
 	const path = getNodePath();
 	const renameStats = { renamedCount: 0 };
+	const seenTopLevel = new Set<string>();
 
 	for (const srcPath of selectedPaths) {
 		const rawName = path.basename(srcPath);
 		try {
-			const srcStats = await desktopFs.stat(srcPath);
+			const srcStats = await desktopFs.lstat(srcPath);
 			const isDir = srcStats.isDirectory();
 			const safeName = sanitizeObsidianName(rawName, isDir);
-			if (safeName !== rawName) renameStats.renamedCount++;
+
+			if (
+				normalizeVaultPath(path.join(destinationPath, safeName)) ===
+				normalizeVaultPath(srcPath)
+			) {
+				new Notice(`"${rawName}" is already at this location`, 4000);
+				continue;
+			}
 
 			if (
 				isDir &&
@@ -188,6 +219,14 @@ async function processFiles(
 			) {
 				new Notice(`Cannot import folder "${rawName}" into itself`, 4000);
 				continue;
+			}
+
+			if (pastOption !== 2) {
+				const topKey = collisionKey(safeName);
+				if (seenTopLevel.has(topKey)) {
+					throw new Error(`Name collision after sanitizing: ${rawName}`);
+				}
+				seenTopLevel.add(topKey);
 			}
 
 			let destination = path.join(destinationPath, safeName);
@@ -201,14 +240,33 @@ async function processFiles(
 
 			const overwrite = pastOption === 1;
 			if (isDir && (await entryNeedsSanitization(srcPath))) {
-				await copyDirectorySanitized(srcPath, destination, overwrite, renameStats);
+				const folderStats = {
+					renamedCount: safeName !== rawName ? 1 : 0,
+					skippedCount: 0
+				};
+				await copyDirectorySanitized(
+					srcPath,
+					destination,
+					overwrite,
+					folderStats
+				);
+				renameStats.renamedCount += folderStats.renamedCount;
 				if (move) {
-					await desktopFs.remove(srcPath);
+					if (folderStats.skippedCount > 0) {
+						new Notice(
+							`Kept source folder "${rawName}" because ${folderStats.skippedCount} file(s) already existed at destination`,
+							5000
+						);
+					} else {
+						await desktopFs.remove(srcPath);
+					}
 				}
 			} else if (move) {
 				await desktopFs.move(srcPath, destination, { overwrite });
+				if (safeName !== rawName) renameStats.renamedCount++;
 			} else {
 				await desktopFs.copy(srcPath, destination, { overwrite });
+				if (safeName !== rawName) renameStats.renamedCount++;
 			}
 
 			const finalName = path.basename(destination);

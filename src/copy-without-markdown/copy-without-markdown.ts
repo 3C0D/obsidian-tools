@@ -37,6 +37,26 @@ function formatFootnoteLabel(label: string): string {
 export function stripBasicMarkdown(text: string): string {
 	let s = text.replace(/\r\n?/g, '\n');
 
+	// Protect fenced code blocks (``` to `````) before any Obsidian or Markdown rule runs.
+	// Languages like c++, c#, objective-c are preserved as "code (<lang>)".
+	const codeBlocks: string[] = [];
+	s = s.replace(
+		/(`{3,5})([^\n]*)\n([\s\S]*?)\1/g,
+		(_match, _fence: string, lang: string, body: string) => {
+			const trimmedLang = lang.trim();
+			codeBlocks.push(trimmedLang ? `code (${trimmedLang})\n${body}` : body);
+			return `\u0000CODE${codeBlocks.length - 1}\u0000`;
+		}
+	);
+
+	// Protect inline code spans (single backticks, including multi-line spans)
+	// while stripping the surrounding backticks so inner characters (=, _, *, [^...], %%) stay untouched.
+	const inlineCodeSpans: string[] = [];
+	s = s.replace(/`([^`]+)`/g, (_match, body: string) => {
+		inlineCodeSpans.push(body);
+		return `\u0000INLINE${inlineCodeSpans.length - 1}\u0000`;
+	});
+
 	// ═══════════════════════════════════════════════════════════
 	// OBSIDIAN-SPECIFIC STRIPPING (must come first)
 	// ═══════════════════════════════════════════════════════════
@@ -75,16 +95,6 @@ export function stripBasicMarkdown(text: string): string {
 	// STANDARD MARKDOWN STRIPPING
 	// ═══════════════════════════════════════════════════════════
 
-	// 0) Strip code blocks with multiple backticks (``` to `````), including languages like c++, c#, objective-c
-	// Prefix with "code (<lang>)" when a language is specified. Must come before inline code stripping.
-	s = s.replace(
-		/(`{3,5})([^\n]*)\n([\s\S]*?)\1/g,
-		(_match, _fence: string, lang: string, body: string) => {
-			const trimmedLang = lang.trim();
-			return trimmedLang ? `code (${trimmedLang})\n${body}` : body;
-		}
-	);
-
 	// 1) Strip heading hashes
 	s = s.replace(/^#{1,6}\s+/gm, '');
 
@@ -98,33 +108,40 @@ export function stripBasicMarkdown(text: string): string {
 	s = s.replace(/\*(.+?)\*/g, '$1');
 	s = s.replace(/_(.+?)_/g, '$1');
 
-	// 4) Unwrap inline code (single backticks, including multi-line spans)
-	s = s.replace(/`([^`]+)`/g, '$1');
-
-	// 5) Strip blockquotes (> text)
+	// 4) Strip blockquotes (> text)
 	s = s.replace(/^>\s+/gm, '');
 
-	// 6) Strip horizontal rules (---, ***, ___)
+	// 5) Strip horizontal rules (---, ***, ___)
 	s = s.replace(/^[\-\*_]{3,}\s*$/gm, '');
 
-	// 7) Strip table separators (|---|---|)
+	// 6) Strip table separators (|---|---|)
 	s = s.replace(/^\|?[\s\-:|]+\|?\s*$/gm, '');
 
-	// 8) Strip table pipes at start/end of lines
+	// 7) Strip table pipes at start/end of lines
 	s = s.replace(/^\|\s*/gm, '');
 	s = s.replace(/\s*\|$/gm, '');
 
-	// 9) Strip remaining table pipes (between cells)
+	// 8) Strip remaining table pipes (between cells)
 	s = s.replace(/\s*\|\s*/g, ' ');
 
-	// 10) Images: ![alt](url) → alt
+	// 9) Images: ![alt](url) → alt
 	s = s.replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1');
 
-	// 11) Links: [text](url) → text
+	// 10) Links: [text](url) → text
 	s = s.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
 
-	// 12) Collapse multiple blank lines
+	// 11) Collapse multiple blank lines
 	s = s.replace(/\n{3,}/g, '\n\n');
+
+	// Restore protected inline code spans and fenced code blocks verbatim
+	s = s.replace(
+		/\u0000INLINE(\d+)\u0000/g,
+		(_match, i: string) => inlineCodeSpans[Number(i)]
+	);
+	s = s.replace(
+		/\u0000CODE(\d+)\u0000/g,
+		(_match, i: string) => codeBlocks[Number(i)]
+	);
 
 	return s.trim();
 }

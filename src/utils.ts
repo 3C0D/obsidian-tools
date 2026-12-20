@@ -196,9 +196,10 @@ function readObsidianConfig(): ObsidianJsonConfig | null {
  */
 export function getVaultBasePath(app: App): string {
 	const adapter = app.vault.adapter;
-	return adapter instanceof FileSystemAdapter
-		? adapter.getBasePath()
-		: adapter.getFullPath('');
+	if (adapter instanceof FileSystemAdapter) {
+		return adapter.getBasePath();
+	}
+	throw new Error('Current vault adapter does not expose a local filesystem path');
 }
 
 /**
@@ -244,7 +245,9 @@ export function isPathInside(parentPath: string, childPath: string): boolean {
  * Desktop-only; returns `[]` on mobile.
  */
 export function getVaultPaths(app: App): string[] {
-	if (Platform.isMobile) return [];
+	if (Platform.isMobile || !(app.vault.adapter instanceof FileSystemAdapter)) {
+		return [];
+	}
 
 	const obsidianConfig = readObsidianConfig();
 	const normalizedCurrentPath = normalizeVaultPath(getVaultBasePath(app));

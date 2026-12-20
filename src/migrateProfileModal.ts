@@ -1,6 +1,6 @@
 import { App, Modal, Setting } from 'obsidian';
 import { desktopFs, getNodePath } from './desktop-node.ts';
-import { GenericConfirmModal } from './common/generic-confirm-modal.ts';
+import { confirmDevPluginOverwrites } from './common/generic-confirm-modal.ts';
 import type Tools from './main.ts';
 import {
 	findDevPluginOverwrites,
@@ -28,6 +28,7 @@ export async function openMigrateModal(
 class MigrateModal extends Modal {
 	private pluginSelection: PluginTransferSelection | null = null;
 	private resolved = false;
+	private confirming = false;
 
 	constructor(
 		public plugin: Tools,
@@ -38,6 +39,16 @@ class MigrateModal extends Modal {
 		public isImport: boolean
 	) {
 		super(app);
+	}
+
+	/**
+	 * Configuration directory inspected to list items and counts:
+	 * the external vault folder when importing, or the current vault's configDir when exporting.
+	 */
+	private get sourceDir(): string {
+		return this.isImport
+			? this.dirPath
+			: this.app.vault.adapter.getFullPath(this.app.vault.configDir);
 	}
 
 	private resolveOnce(result: MigrateModalResult): void {
@@ -64,12 +75,10 @@ class MigrateModal extends Modal {
 			'No automatic backup is created. Overwritten settings (hotkeys.json, app.json, appearance.json, plugin data.json, CSS, plugin code…) cannot be undone.'
 		);
 
-		await this.updateVaultItemsList(true);
-		await this.updateVaultItemsList(false);
+		const dirCount = await this.updateVaultItemsList(true);
+		const fileCount = await this.updateVaultItemsList(false);
 
-		// Display summary of detected items
-		const dirCount = Object.keys(this.plugin.settings.vaultDirs).length;
-		const fileCount = Object.keys(this.plugin.settings.vaultFiles).length;
+		// Display summary of detected items in the source configuration folder
 		if (dirCount > 0 || fileCount > 0) {
 			const summaryText = `Found ${fileCount} configuration file(s) and ${dirCount} director${dirCount === 1 ? 'y' : 'ies'} in the configuration folder`;
 			contentEl.createEl('p', {
@@ -103,20 +112,33 @@ class MigrateModal extends Modal {
 	}
 
 	private async handleConfirm(): Promise<void> {
-		if (this.plugin.settings.vaultDirs.plugins && this.pluginSelection === null) {
-			const { source, destination } = this.getPluginPaths();
-			const overwrites = await findDevPluginOverwrites(source, destination, null);
-			if (overwrites.length > 0) {
-				const confirmed = await this.confirmDevOverwrites(overwrites);
-				if (!confirmed) return;
+		if (this.confirming) return;
+		this.confirming = true;
+		try {
+			if (
+				this.plugin.settings.vaultDirs.plugins &&
+				this.pluginSelection === null
+			) {
+				const { source, destination } = this.getPluginPaths();
+				const overwrites = await findDevPluginOverwrites(
+					source,
+					destination,
+					null
+				);
+				if (overwrites.length > 0) {
+					const confirmed = await this.confirmDevOverwrites(overwrites);
+					if (!confirmed) return;
+				}
 			}
-		}
 
-		this.resolveOnce({
-			confirmed: true,
-			pluginSelection: this.pluginSelection
-		});
-		this.close();
+			this.resolveOnce({
+				confirmed: true,
+				pluginSelection: this.pluginSelection
+			});
+			this.close();
+		} finally {
+			this.confirming = false;
+		}
 	}
 
 	private getPluginPaths(): { source: string; destination: string } {
@@ -139,39 +161,12 @@ class MigrateModal extends Modal {
 	private confirmDevOverwrites(
 		overwrites: { name: string; reason: string }[]
 	): Promise<boolean> {
-		const preview = overwrites
-			.slice(0, 8)
-			.map((item) => `• ${item.name}: ${item.reason}`)
-			.join('\n');
-		const remainder =
-			overwrites.length > 8 ? `\n(+${overwrites.length - 8} more)` : '';
-
-		return new Promise((resolve) => {
-			let settled = false;
-			const finish = (value: boolean): void => {
-				if (settled) return;
-				settled = true;
-				resolve(value);
-			};
-			const modal = new GenericConfirmModal(
-				this.app,
-				'Confirm development plugin overwrite',
-				[
-					`You did not customize plugin selection, and transferring all plugins will affect ${overwrites.length} development plugin conflict${overwrites.length === 1 ? '' : 's'}:`,
-					`${preview}${remainder}`,
-					'Consider clicking "Select Plugins" to pick code and data.json individually. No automatic backup is created. Continue anyway?'
-				],
-				'Overwrite anyway',
-				'Go back',
-				(confirmed) => finish(confirmed)
-			);
-			const origOnClose = modal.onClose.bind(modal);
-			modal.onClose = (): void => {
-				origOnClose();
-				finish(false);
-			};
-			modal.open();
-		});
+		return confirmDevPluginOverwrites(
+			this.app,
+			overwrites,
+			`You did not customize plugin selection, and transferring all plugins will affect ${overwrites.length} development plugin conflict${overwrites.length === 1 ? '' : 's'}:`,
+			'Consider clicking "Select Plugins" to pick code and data.json individually. No automatic backup is created. Continue anyway?'
+		);
 	}
 
 	private createMigrateSettingsSection(
@@ -191,7 +186,7 @@ class MigrateModal extends Modal {
 
 		sortedEntries.forEach(([name, isEnabled]) => {
 			const itemPath = path.join(
-				this.dirPath,
+				this.sourceDir,
 				name + (title === 'Files' ? '.json' : '')
 			);
 			if (desktopFs.existsSync(itemPath)) {
@@ -299,9 +294,9 @@ class MigrateModal extends Modal {
 		}
 	}
 
-	private async updateVaultItemsList(isDirectory: boolean): Promise<void> {
+	private async updateVaultItemsList(isDirectory: boolean): Promise<number> {
 		const path = getNodePath();
-		const items = await desktopFs.readdir(this.dirPath, { withFileTypes: true });
+		const items = await desktopFs.readdir(this.sourceDir, { withFileTypes: true });
 		const vaultItems = isDirectory
 			? this.plugin.settings.vaultDirs
 			: this.plugin.settings.vaultFiles;
@@ -313,14 +308,7 @@ class MigrateModal extends Modal {
 			)
 			.map((item) => path.parse(item.name).name);
 
-		// Remove items that no longer exist
-		Object.keys(vaultItems).forEach((key) => {
-			if (!itemNames.includes(key)) {
-				delete vaultItems[key];
-			}
-		});
-
-		// Add new items with smart defaults
+		// Keep saved preferences for keys absent from this vault; only initialize new items
 		itemNames.forEach((name) => {
 			if (!(name in vaultItems)) {
 				if (isDirectory) {
@@ -332,6 +320,8 @@ class MigrateModal extends Modal {
 				}
 			}
 		});
+
+		return itemNames.length;
 	}
 
 	private getDefaultFileState(fileName: string): boolean {
@@ -364,7 +354,7 @@ class MigrateModal extends Modal {
 
 	private getPluginCount(): number {
 		try {
-			const pluginsPath = getNodePath().join(this.dirPath, 'plugins');
+			const pluginsPath = getNodePath().join(this.sourceDir, 'plugins');
 			if (!desktopFs.existsSync(pluginsPath)) return 0;
 
 			const items = desktopFs.readdirSync(pluginsPath, { withFileTypes: true });
@@ -376,7 +366,7 @@ class MigrateModal extends Modal {
 
 	private getThemeCount(): number {
 		try {
-			const themesPath = getNodePath().join(this.dirPath, 'themes');
+			const themesPath = getNodePath().join(this.sourceDir, 'themes');
 			if (!desktopFs.existsSync(themesPath)) return 0;
 
 			const items = desktopFs.readdirSync(themesPath, { withFileTypes: true });
@@ -389,7 +379,7 @@ class MigrateModal extends Modal {
 
 	private getSnippetCount(): number {
 		try {
-			const snippetsPath = getNodePath().join(this.dirPath, 'snippets');
+			const snippetsPath = getNodePath().join(this.sourceDir, 'snippets');
 			if (!desktopFs.existsSync(snippetsPath)) return 0;
 
 			const items = desktopFs.readdirSync(snippetsPath, { withFileTypes: true });

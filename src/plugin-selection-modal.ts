@@ -1,10 +1,63 @@
 import { App, ButtonComponent, Modal } from 'obsidian';
 import { desktopFs, getNodePath } from './desktop-node.ts';
-import { GenericConfirmModal } from './common/generic-confirm-modal.ts';
+import { confirmDevPluginOverwrites } from './common/generic-confirm-modal.ts';
 
 export interface PluginTransferSelection {
 	codePluginIds: string[];
 	dataPluginIds: string[];
+}
+
+export interface DestinationPluginIndex {
+	byId: Map<string, string>;
+	byDirName: Map<string, string>;
+}
+
+/**
+ * Indexes plugin folders inside `pluginsDir` by `manifest.id` and directory name (desktop-only `desktopFs`).
+ */
+export async function indexPluginDirectories(
+	pluginsDir: string
+): Promise<DestinationPluginIndex> {
+	const byId = new Map<string, string>();
+	const byDirName = new Map<string, string>();
+	const path = getNodePath();
+	if (!(await desktopFs.pathExists(pluginsDir))) return { byId, byDirName };
+
+	const entries = await desktopFs.readdir(pluginsDir, { withFileTypes: true });
+	for (const entry of entries) {
+		if (!entry.isDirectory()) continue;
+		const fullPath = path.join(pluginsDir, entry.name);
+		byDirName.set(entry.name, fullPath);
+		const manifestPath = path.join(fullPath, 'manifest.json');
+		if (await desktopFs.pathExists(manifestPath)) {
+			try {
+				const manifest = await desktopFs.readJson<{ id?: string }>(manifestPath);
+				if (manifest.id && !byId.has(manifest.id)) {
+					byId.set(manifest.id, fullPath);
+				}
+			} catch {
+				// Ignore unreadable manifest.json
+			}
+		}
+	}
+
+	return { byId, byDirName };
+}
+
+/**
+ * Resolves an existing destination plugin folder, preferring a `manifest.id` match over directory name.
+ */
+export function findDestinationPluginDir(
+	index: DestinationPluginIndex,
+	id: string,
+	dirName: string
+): string | null {
+	return (
+		index.byId.get(id) ??
+		index.byDirName.get(id) ??
+		index.byDirName.get(dirName) ??
+		null
+	);
 }
 
 interface PluginInfo {
@@ -43,6 +96,7 @@ export async function findDevPluginOverwrites(
 
 	const codeSet = selection ? new Set(selection.codePluginIds) : null;
 	const dataSet = selection ? new Set(selection.dataPluginIds) : null;
+	const destIndex = await indexPluginDirectories(destinationPluginsPath);
 
 	const items = await desktopFs.readdir(sourcePluginsPath, { withFileTypes: true });
 	for (const item of items) {
@@ -71,13 +125,7 @@ export async function findDevPluginOverwrites(
 			dataSet === null || dataSet.has(id) || dataSet.has(item.name);
 		if (!wantsCode && !wantsData) continue;
 
-		const destPath = path.join(destinationPluginsPath, id);
-		const altDestPath = path.join(destinationPluginsPath, item.name);
-		const targetPath = (await desktopFs.pathExists(destPath))
-			? destPath
-			: (await desktopFs.pathExists(altDestPath))
-				? altDestPath
-				: null;
+		const targetPath = findDestinationPluginDir(destIndex, id, item.name);
 		if (!targetPath) continue;
 
 		const srcIsDev = await desktopFs.pathExists(path.join(srcPath, 'node_modules'));
@@ -117,39 +165,12 @@ function confirmOverwrite(
 	app: App,
 	overwrites: DevPluginOverwriteInfo[]
 ): Promise<boolean> {
-	const preview = overwrites
-		.slice(0, 8)
-		.map((item) => `• ${item.name}: ${item.reason}`)
-		.join('\n');
-	const remainder =
-		overwrites.length > 8 ? `\n(+${overwrites.length - 8} more)` : '';
-
-	return new Promise((resolve) => {
-		let settled = false;
-		const finish = (value: boolean): void => {
-			if (settled) return;
-			settled = true;
-			resolve(value);
-		};
-		const modal = new GenericConfirmModal(
-			app,
-			'Confirm development plugin overwrite',
-			[
-				`You are about to affect ${overwrites.length} development plugin conflict${overwrites.length === 1 ? '' : 's'}:`,
-				`${preview}${remainder}`,
-				'No automatic backup is created. Overwritten files and data.json cannot be undone. Are you sure you want to continue?'
-			],
-			'Overwrite anyway',
-			'Go back',
-			(confirmed) => finish(confirmed)
-		);
-		const origOnClose = modal.onClose.bind(modal);
-		modal.onClose = (): void => {
-			origOnClose();
-			finish(false);
-		};
-		modal.open();
-	});
+	return confirmDevPluginOverwrites(
+		app,
+		overwrites,
+		`You are about to affect ${overwrites.length} development plugin conflict${overwrites.length === 1 ? '' : 's'}:`,
+		'No automatic backup is created. Overwritten files and data.json cannot be undone. Are you sure you want to continue?'
+	);
 }
 
 /**
@@ -167,6 +188,7 @@ export class PluginSelectionModal extends Modal {
 	private plugins: PluginInfo[] = [];
 	private conflictCount = 0;
 	private devPluginCount = 0;
+	private confirming = false;
 
 	constructor(
 		app: App,
@@ -458,27 +480,33 @@ export class PluginSelectionModal extends Modal {
 	}
 
 	private async handleConfirm(): Promise<void> {
-		const selection: PluginTransferSelection = {
-			codePluginIds: this.plugins
-				.filter((p) => this.selectedCode.get(p.id))
-				.map((p) => p.id),
-			dataPluginIds: this.plugins
-				.filter((p) => p.hasDataJson && this.selectedData.get(p.id))
-				.map((p) => p.id)
-		};
+		if (this.confirming) return;
+		this.confirming = true;
+		try {
+			const selection: PluginTransferSelection = {
+				codePluginIds: this.plugins
+					.filter((p) => this.selectedCode.get(p.id))
+					.map((p) => p.id),
+				dataPluginIds: this.plugins
+					.filter((p) => p.hasDataJson && this.selectedData.get(p.id))
+					.map((p) => p.id)
+			};
 
-		const overwrites = await findDevPluginOverwrites(
-			this.pluginsPath,
-			this.getDestinationPluginsPath(),
-			selection
-		);
-		if (overwrites.length > 0) {
-			const confirmed = await confirmOverwrite(this.app, overwrites);
-			if (!confirmed) return;
+			const overwrites = await findDevPluginOverwrites(
+				this.pluginsPath,
+				this.getDestinationPluginsPath(),
+				selection
+			);
+			if (overwrites.length > 0) {
+				const confirmed = await confirmOverwrite(this.app, overwrites);
+				if (!confirmed) return;
+			}
+
+			this.close();
+			this.onSubmit(selection);
+		} finally {
+			this.confirming = false;
 		}
-
-		this.close();
-		this.onSubmit(selection);
 	}
 
 	private async loadPluginInfo(): Promise<void> {
@@ -493,6 +521,7 @@ export class PluginSelectionModal extends Modal {
 			if (!(await desktopFs.pathExists(this.pluginsPath))) return;
 
 			const destinationPluginsPath = this.getDestinationPluginsPath();
+			const destIndex = await indexPluginDirectories(destinationPluginsPath);
 			const initialCodeSet = this.initialSelection
 				? new Set(this.initialSelection.codePluginIds)
 				: null;
@@ -539,13 +568,11 @@ export class PluginSelectionModal extends Modal {
 				);
 				if (isDevPlugin) this.devPluginCount++;
 
-				const destCandidate = path.join(destinationPluginsPath, id);
-				const destAltCandidate = path.join(destinationPluginsPath, dir.name);
-				const destPluginPath = (await desktopFs.pathExists(destCandidate))
-					? destCandidate
-					: (await desktopFs.pathExists(destAltCandidate))
-						? destAltCandidate
-						: null;
+				const destPluginPath = findDestinationPluginDir(
+					destIndex,
+					id,
+					dir.name
+				);
 				const destinationExists = destPluginPath !== null;
 				const destinationIsDevPlugin = destPluginPath
 					? await desktopFs.pathExists(

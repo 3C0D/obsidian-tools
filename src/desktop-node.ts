@@ -89,29 +89,154 @@ async function remove(targetPath: string): Promise<void> {
 }
 
 /**
+ * Checks whether a path exists without following symlinks (detects broken symlinks safely).
+ */
+async function lstatExists(targetPath: string): Promise<FsModule.Stats | null> {
+	try {
+		return await getNodeFs().promises.lstat(targetPath);
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Resolves a path via native `realpath` when available, falling back to `path.resolve`.
+ * Lowercases on Windows so drive/name casing comparisons stay consistent.
+ */
+async function canonicalizePath(targetPath: string): Promise<string> {
+	const fs = getNodeFs();
+	const path = getNodePath();
+	let resolved = path.resolve(targetPath);
+	const missingParts: string[] = [];
+	let probe = resolved;
+
+	while (true) {
+		try {
+			const real = fs.realpathSync.native
+				? fs.realpathSync.native(probe)
+				: await fs.promises.realpath(probe);
+			resolved = missingParts.length
+				? path.join(real, ...missingParts.reverse())
+				: real;
+			break;
+		} catch (error) {
+			const code = (error as NodeJS.ErrnoException).code;
+			if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+				console.warn(`Unable to canonicalize path "${targetPath}":`, error);
+				break;
+			}
+			const parent = path.dirname(probe);
+			if (parent === probe) break;
+			missingParts.push(path.basename(probe));
+			probe = parent;
+		}
+	}
+
+	const normalized = path.normalize(resolved);
+	return Platform.isWin ? normalized.toLowerCase() : normalized;
+}
+
+/**
+ * Returns `true` when `src` and `dest` point to the same underlying filesystem entry
+ * (handles symlinks, hardlinks/inodes, and case-insensitive paths).
+ */
+async function isSameEntry(
+	src: string,
+	dest: string,
+	srcLstats: FsModule.Stats,
+	destLstats: FsModule.Stats
+): Promise<boolean> {
+	if (srcLstats.ino !== 0 && srcLstats.dev === destLstats.dev && srcLstats.ino === destLstats.ino) {
+		return true;
+	}
+	return (await canonicalizePath(src)) === (await canonicalizePath(dest));
+}
+
+/**
+ * Returns `true` when `child` is strictly inside `parent` using canonicalized paths.
+ */
+async function isDescendantPath(parent: string, child: string): Promise<boolean> {
+	const path = getNodePath();
+	const canonicalParent = await canonicalizePath(parent);
+	const canonicalChild = await canonicalizePath(child);
+	const rel = path.relative(canonicalParent, canonicalChild);
+	return (
+		rel !== '' &&
+		rel !== '..' &&
+		!rel.startsWith(`..${path.sep}`) &&
+		!path.isAbsolute(rel)
+	);
+}
+
+/**
  * Desktop-only recursive file/directory copy built on native `fs.promises`.
- * When `overwrite` is `false`, existing destination files are silently preserved (matching `fs-extra`).
+ * Uses `lstat` to avoid following circular or broken symlinks (recreates symlinks in place).
+ * When `overwrite` is `false`, existing destination entries are silently preserved (matching `fs-extra`).
  */
 async function copy(
 	src: string,
 	dest: string,
-	options: CopyOptions = {}
+	options: CopyOptions = {},
+	visitedDirs: Set<string> = new Set()
 ): Promise<void> {
 	const overwrite = options.overwrite ?? true;
 	const fs = getNodeFs();
 	const path = getNodePath();
-	const srcStats = await fs.promises.stat(src);
+	const srcLstats = await fs.promises.lstat(src);
+	const destLstats = await lstatExists(dest);
 
-	if (srcStats.isDirectory()) {
-		await ensureDir(dest);
-		const entries = await fs.promises.readdir(src);
-		for (const entry of entries) {
-			await copy(path.join(src, entry), path.join(dest, entry), { overwrite });
+	if (destLstats && (await isSameEntry(src, dest, srcLstats, destLstats))) {
+		return;
+	}
+
+	if (srcLstats.isSymbolicLink()) {
+		if (!overwrite && destLstats) {
+			return;
+		}
+		await ensureDir(path.dirname(dest));
+		if (overwrite && destLstats) {
+			await remove(dest);
+		}
+		const linkTarget = await fs.promises.readlink(src);
+		let linkType: 'dir' | 'file' | undefined;
+		try {
+			const targetStats = await fs.promises.stat(src);
+			linkType = targetStats.isDirectory() ? 'dir' : 'file';
+		} catch {
+			// Broken symlink: preserve the link target without a type hint
+		}
+		await fs.promises.symlink(linkTarget, dest, linkType);
+		return;
+	}
+
+	if (srcLstats.isDirectory()) {
+		const canonicalSrc = await canonicalizePath(src);
+		if (visitedDirs.has(canonicalSrc)) {
+			return;
+		}
+		visitedDirs.add(canonicalSrc);
+		try {
+			if (destLstats && !destLstats.isDirectory()) {
+				if (!overwrite) return;
+				await remove(dest);
+			}
+			await ensureDir(dest);
+			const entries = await fs.promises.readdir(src);
+			for (const entry of entries) {
+				await copy(
+					path.join(src, entry),
+					path.join(dest, entry),
+					{ overwrite },
+					visitedDirs
+				);
+			}
+		} finally {
+			visitedDirs.delete(canonicalSrc);
 		}
 		return;
 	}
 
-	if (!overwrite && (await pathExists(dest))) {
+	if (!overwrite && destLstats) {
 		return;
 	}
 	await ensureDir(path.dirname(dest));
@@ -120,7 +245,10 @@ async function copy(
 
 /**
  * Desktop-only move built on native `fs.promises`.
- * Throws if destination exists and `overwrite` is `false`; falls back to copy+remove on `EXDEV` (cross-drive moves).
+ * Never deletes `dest` when it refers to the same entry as `src` or lies inside `src`.
+ * Moves an existing destination directory/type-mismatched entry aside to a temporary backup
+ * before renaming/copying so a failed move restores the original destination cleanly.
+ * Falls back to copy+remove on `EXDEV` (cross-drive moves).
  */
 async function move(
 	src: string,
@@ -130,24 +258,62 @@ async function move(
 	const overwrite = options.overwrite ?? false;
 	const fs = getNodeFs();
 	const path = getNodePath();
-	const destExists = await pathExists(dest);
+	const srcLstats = await fs.promises.lstat(src);
+	const destLstats = await lstatExists(dest);
 
-	if (destExists && !overwrite) {
+	if (destLstats && (await isSameEntry(src, dest, srcLstats, destLstats))) {
+		return;
+	}
+
+	if (srcLstats.isDirectory() && (await isDescendantPath(src, dest))) {
+		throw new Error(`Cannot move directory "${src}" into itself ("${dest}")`);
+	}
+
+	if (destLstats && !overwrite) {
 		throw new Error(`Destination already exists: ${dest}`);
 	}
 
 	await ensureDir(path.dirname(dest));
-	if (destExists && overwrite) {
-		await remove(dest);
+
+	const needsBackup = Boolean(
+		destLstats &&
+			overwrite &&
+			(destLstats.isDirectory() ||
+				destLstats.isSymbolicLink() ||
+				destLstats.isDirectory() !== srcLstats.isDirectory())
+	);
+
+	let backupPath: string | null = null;
+	if (needsBackup) {
+		backupPath = `${dest}.tmp-backup-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+		await fs.promises.rename(dest, backupPath);
 	}
 
 	try {
-		await fs.promises.rename(src, dest);
+		try {
+			await fs.promises.rename(src, dest);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException)?.code === 'EXDEV') {
+				await copy(src, dest, { overwrite });
+				await remove(src);
+			} else {
+				throw error;
+			}
+		}
+		if (backupPath) {
+			await remove(backupPath);
+		}
 	} catch (error) {
-		if ((error as NodeJS.ErrnoException)?.code === 'EXDEV') {
-			await copy(src, dest, { overwrite });
-			await remove(src);
-			return;
+		if (backupPath) {
+			try {
+				await remove(dest);
+				await fs.promises.rename(backupPath, dest);
+			} catch (restoreErr) {
+				console.error(
+					`Failed to restore backup "${backupPath}" to "${dest}":`,
+					restoreErr
+				);
+			}
 		}
 		throw error;
 	}
@@ -181,6 +347,7 @@ async function writeJson(
  */
 export const desktopFs = {
 	pathExists,
+	lstatExists,
 	ensureDir,
 	remove,
 	copy,
@@ -189,6 +356,8 @@ export const desktopFs = {
 	writeJson,
 	stat: (targetPath: string): Promise<FsModule.Stats> =>
 		getNodeFs().promises.stat(targetPath),
+	lstat: (targetPath: string): Promise<FsModule.Stats> =>
+		getNodeFs().promises.lstat(targetPath),
 	readdir: ((
 		dirPath: string,
 		options?: { withFileTypes?: boolean }

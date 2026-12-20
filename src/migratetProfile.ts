@@ -2,7 +2,11 @@ import { App, Notice } from 'obsidian';
 import { desktopFs, getNodePath } from './desktop-node.ts';
 import type Tools from './main.ts';
 import { openMigrateModal } from './migrateProfileModal.ts';
-import type { PluginTransferSelection } from './plugin-selection-modal.ts';
+import {
+	findDestinationPluginDir,
+	indexPluginDirectories,
+	type PluginTransferSelection
+} from './plugin-selection-modal.ts';
 import { isPathInside, normalizeVaultPath, picker } from './utils.ts';
 
 /**
@@ -22,7 +26,8 @@ export async function migrateProfile(
 		const sourceOrDest = await getExternalConfigDir(
 			externalVaultPath,
 			app.vault.configDir,
-			isImport
+			isImport,
+			Boolean(customPath)
 		);
 		if (!sourceOrDest) return;
 
@@ -64,10 +69,10 @@ export async function migrateProfile(
 			if (isImport) {
 				if (errors.length === 0) {
 					new Notice('Success!, App will reload...');
+					setTimeout(() => {
+						app.commands.executeCommandById('app:reload');
+					}, 1500);
 				}
-				setTimeout(async () => {
-					app.commands.executeCommandById('app:reload');
-				}, 1500);
 			} else if (errors.length === 0) {
 				new Notice(`${action} operations finished successfully`);
 			}
@@ -122,12 +127,14 @@ async function getVaultDirPath(isImport = true): Promise<string | null> {
 
 /**
  * Prompts the user to pick/confirm the configuration directory inside an external vault (desktop-only `fs`).
- * Pre-suggests `.obsidian` or the current vault's `configDir` and rejects paths outside `vaultPath`.
+ * Pre-suggests `.obsidian` or the current vault's `configDir`, optionally skips the second picker
+ * when the vault came from `VaultChooser`, and rejects non-config folders or paths outside `vaultPath`.
  */
 async function getExternalConfigDir(
 	vaultPath: string,
 	currentConfigDir: string,
-	isImport: boolean
+	isImport: boolean,
+	skipPicker = false
 ): Promise<string | null> {
 	const path = getNodePath();
 	const candidateNames = [...new Set(['.obsidian', currentConfigDir])];
@@ -145,6 +152,10 @@ async function getExternalConfigDir(
 		}
 	}
 
+	if (skipPicker && suggestedPath !== vaultPath) {
+		return suggestedPath;
+	}
+
 	const action = isImport ? 'source' : 'destination';
 	const selectedPath = await picker(
 		`Select ${action} vault configuration folder`,
@@ -160,6 +171,21 @@ async function getExternalConfigDir(
 		!(await desktopFs.stat(selectedPath)).isDirectory()
 	) {
 		new Notice('Select a configuration folder inside the selected vault.', 3000);
+		return null;
+	}
+
+	const selectedName = path.basename(selectedPath);
+	const matchesCandidateName = candidateNames.includes(selectedName);
+	const hasConfigMarker =
+		(await desktopFs.pathExists(path.join(selectedPath, 'app.json'))) ||
+		(await desktopFs.pathExists(path.join(selectedPath, 'community-plugins.json'))) ||
+		(await desktopFs.pathExists(path.join(selectedPath, 'plugins')));
+
+	if (!matchesCandidateName && !hasConfigMarker) {
+		new Notice(
+			'Selected folder does not look like an Obsidian configuration folder (missing app.json, community-plugins.json, or plugins/).',
+			4500
+		);
 		return null;
 	}
 
@@ -207,7 +233,8 @@ async function migrateVaultDirectories(
 
 /**
  * Desktop-only plugin copier honoring independent `codePluginIds` and `dataPluginIds` selections.
- * Always skips `node_modules`; when `pluginSelection` is `null`, copies all plugins and their `data.json`.
+ * Matches existing destination plugin folders by `manifest.id` (falling back to folder name),
+ * skips creating orphan folders when only `data.json` is selected for an absent plugin, and always skips `node_modules`.
  */
 async function copyPluginsDirectory(
 	srcPluginsDir: string,
@@ -218,13 +245,13 @@ async function copyPluginsDirectory(
 	await desktopFs.ensureDir(destPluginsDir);
 	const codeSet = pluginSelection ? new Set(pluginSelection.codePluginIds) : null;
 	const dataSet = pluginSelection ? new Set(pluginSelection.dataPluginIds) : null;
+	const destIndex = await indexPluginDirectories(destPluginsDir);
 
 	const entries = await desktopFs.readdir(srcPluginsDir, { withFileTypes: true });
 	for (const entry of entries) {
 		if (!entry.isDirectory()) continue;
 
 		const srcPluginDir = path.join(srcPluginsDir, entry.name);
-		const destPluginDir = path.join(destPluginsDir, entry.name);
 
 		let pluginId = entry.name;
 		const manifestPath = path.join(srcPluginDir, 'manifest.json');
@@ -244,26 +271,35 @@ async function copyPluginsDirectory(
 
 		if (!wantsCode && !wantsData) continue;
 
+		const existingDestDir = findDestinationPluginDir(
+			destIndex,
+			pluginId,
+			entry.name
+		);
+		const destPluginDir = existingDestDir ?? path.join(destPluginsDir, entry.name);
+		const srcDataPath = path.join(srcPluginDir, 'data.json');
+		const hasSrcData = wantsData && (await desktopFs.pathExists(srcDataPath));
+
+		// Avoid creating an orphan folder containing only data.json when the plugin is absent at destination
+		if (!wantsCode && (!existingDestDir || !hasSrcData)) continue;
+
 		await desktopFs.ensureDir(destPluginDir);
 
 		if (wantsCode) {
 			await copyPluginCodeRecursive(srcPluginDir, destPluginDir, true);
 		}
 
-		if (wantsData) {
-			const srcDataPath = path.join(srcPluginDir, 'data.json');
-			if (await desktopFs.pathExists(srcDataPath)) {
-				await desktopFs.copy(srcDataPath, path.join(destPluginDir, 'data.json'), {
-					overwrite: true
-				});
-			}
+		if (hasSrcData) {
+			await desktopFs.copy(srcDataPath, path.join(destPluginDir, 'data.json'), {
+				overwrite: true
+			});
 		}
 	}
 }
 
 /**
  * Recursively copies plugin files on desktop while skipping `node_modules` and root-level `data.json`
- * (nested files such as `assets/data.json` are preserved).
+ * (nested files such as `assets/data.json` are preserved). Uses `lstat` to handle symlinks safely.
  */
 async function copyPluginCodeRecursive(
 	src: string,
@@ -278,12 +314,12 @@ async function copyPluginCodeRecursive(
 		if (isPluginRoot && file.toLowerCase() === 'data.json') continue;
 		const srcPath = path.join(src, file);
 		const destPath = path.join(dest, file);
-		const stats = await desktopFs.stat(srcPath);
+		const stats = await desktopFs.lstat(srcPath);
 
 		if (stats.isDirectory()) {
 			if (file === 'node_modules') continue;
 			await copyPluginCodeRecursive(srcPath, destPath, false);
-		} else if (stats.isFile()) {
+		} else if (stats.isFile() || stats.isSymbolicLink()) {
 			await desktopFs.copy(srcPath, destPath, { overwrite: true });
 		}
 	}
