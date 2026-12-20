@@ -7,12 +7,19 @@ let cachedFs: typeof FsModule | null = null;
 let cachedPath: typeof PathModule | null = null;
 let cachedOs: typeof OsModule | null = null;
 
+/**
+ * Throws when invoked on mobile, where Node.js built-ins (`fs`, `path`, `os`) do not exist.
+ */
 function assertDesktop(): void {
 	if (Platform.isMobile) {
 		throw new Error('Desktop Node.js APIs are unavailable on mobile');
 	}
 }
 
+/**
+ * Lazily loads and caches Node's `fs` module on desktop only.
+ * Keeping `require('fs')` inside a function prevents esbuild from running it at bundle load on mobile.
+ */
 export function getNodeFs(): typeof FsModule {
 	assertDesktop();
 	if (!cachedFs) {
@@ -21,6 +28,9 @@ export function getNodeFs(): typeof FsModule {
 	return cachedFs;
 }
 
+/**
+ * Lazily loads and caches Node's `path` module on desktop only.
+ */
 export function getNodePath(): typeof PathModule {
 	assertDesktop();
 	if (!cachedPath) {
@@ -29,6 +39,9 @@ export function getNodePath(): typeof PathModule {
 	return cachedPath;
 }
 
+/**
+ * Lazily loads and caches Node's `os` module on desktop only.
+ */
 export function getNodeOs(): typeof OsModule {
 	assertDesktop();
 	if (!cachedOs) {
@@ -49,6 +62,9 @@ export interface WriteJsonOptions {
 	spaces?: number;
 }
 
+/**
+ * Desktop-only replacement for `fs-extra.pathExists` using native `fs.promises.access`.
+ */
 async function pathExists(targetPath: string): Promise<boolean> {
 	try {
 		await getNodeFs().promises.access(targetPath);
@@ -58,14 +74,24 @@ async function pathExists(targetPath: string): Promise<boolean> {
 	}
 }
 
+/**
+ * Desktop-only recursive directory creation (`mkdir -p`) using native `fs.promises`.
+ */
 async function ensureDir(dirPath: string): Promise<void> {
 	await getNodeFs().promises.mkdir(dirPath, { recursive: true });
 }
 
+/**
+ * Desktop-only recursive deletion (no-op if the path does not exist) using native `fs.promises.rm`.
+ */
 async function remove(targetPath: string): Promise<void> {
 	await getNodeFs().promises.rm(targetPath, { recursive: true, force: true });
 }
 
+/**
+ * Desktop-only recursive file/directory copy built on native `fs.promises`.
+ * When `overwrite` is `false`, existing destination files are silently preserved (matching `fs-extra`).
+ */
 async function copy(
 	src: string,
 	dest: string,
@@ -92,6 +118,10 @@ async function copy(
 	await fs.promises.copyFile(src, dest);
 }
 
+/**
+ * Desktop-only move built on native `fs.promises`.
+ * Throws if destination exists and `overwrite` is `false`; falls back to copy+remove on `EXDEV` (cross-drive moves).
+ */
 async function move(
 	src: string,
 	dest: string,
@@ -123,11 +153,17 @@ async function move(
 	}
 }
 
+/**
+ * Desktop-only JSON file reader built on native `fs.promises.readFile`.
+ */
 async function readJson<T = Record<string, unknown>>(filePath: string): Promise<T> {
 	const content = await getNodeFs().promises.readFile(filePath, 'utf8');
 	return JSON.parse(content) as T;
 }
 
+/**
+ * Desktop-only JSON file writer; creates missing parent directories automatically.
+ */
 async function writeJson(
 	filePath: string,
 	data: unknown,
@@ -139,6 +175,10 @@ async function writeJson(
 	await getNodeFs().promises.writeFile(filePath, serialized, 'utf8');
 }
 
+/**
+ * Desktop-only filesystem helpers backed by lazy native Node.js `fs` (replaces `fs-extra`).
+ * Do not call any method on mobile; gate callers with `Platform.isMobile`.
+ */
 export const desktopFs = {
 	pathExists,
 	ensureDir,

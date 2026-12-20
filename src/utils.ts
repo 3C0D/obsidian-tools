@@ -33,6 +33,10 @@ interface ElectronWindowLike {
 	};
 }
 
+/**
+ * Desktop-only accessor for Electron's `remote` module.
+ * Tries `@electron/remote` first, then falls back to legacy `window.electron.remote` for older installers.
+ */
 function getElectronRemote(): ElectronRemoteLike | null {
 	if (Platform.isMobile) return null;
 
@@ -57,6 +61,10 @@ function getElectronRemote(): ElectronRemoteLike | null {
 	return null;
 }
 
+/**
+ * Desktop-only native OS file/folder dialog via Electron.
+ * Returns a single path, an array (when `multiSelections` is set), or `undefined` if canceled/unavailable.
+ */
 export async function picker(
 	message: string,
 	properties: string[],
@@ -79,6 +87,10 @@ export async function picker(
 	else return result.filePaths[0];
 }
 
+/**
+ * Desktop-only helper that opens a directory in the OS file manager.
+ * Prefers direct `window.electron.shell.openPath` and falls back to `remote.shell.openPath`.
+ */
 export async function openDirectoryInFileManager(dirPath: string): Promise<void> {
 	try {
 		const directShell = (window as unknown as ElectronWindowLike).electron?.shell;
@@ -99,6 +111,10 @@ export async function openDirectoryInFileManager(dirPath: string): Promise<void>
 	}
 }
 
+/**
+ * Desktop-only lookup for Obsidian's `obsidian.json` registry file.
+ * Respects Windows `APPDATA`, macOS Application Support, and Linux `XDG_CONFIG_HOME`, `~/.config`, and Flatpak paths.
+ */
 function getVaultsConfigPath(): string | null {
 	const path = getNodePath();
 	const userDir: string = getNodeOs().homedir();
@@ -174,6 +190,10 @@ function readObsidianConfig(): ObsidianJsonConfig | null {
 	}
 }
 
+/**
+ * Returns existing vault paths registered in `obsidian.json`, excluding the current vault.
+ * Desktop-only; returns `[]` on mobile.
+ */
 export function getVaultPaths(app: App): string[] {
 	if (Platform.isMobile) return [];
 

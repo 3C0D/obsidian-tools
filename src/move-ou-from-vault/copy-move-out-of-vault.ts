@@ -12,6 +12,10 @@ interface FileOperationResult {
 	error?: string;
 }
 
+/**
+ * Desktop-only export flow that copies or moves vault items to an external OS directory or another registered vault.
+ * Uses native `fs` via `desktopFs` and optionally includes resolved links and opens the target folder afterwards.
+ */
 export async function moveOutOfVault(
 	plugin: Tools,
 	app: App,
@@ -86,6 +90,10 @@ export async function moveOutOfVault(
 	}
 }
 
+/**
+ * Resolves all existing vault `TFile`s linked from a note via `metadataCache.resolvedLinks`.
+ * Returns `[]` for folders or notes with no resolved links.
+ */
 async function hasResolvedLinks(app: App, file: TFile | TFolder): Promise<TFile[]> {
 	if (file instanceof TFolder) return [];
 	const fileLinks: Record<string, number> | undefined =
@@ -192,6 +200,10 @@ async function makeCopy(
 	}
 }
 
+/**
+ * Desktop-only helper that computes the next unused `name (N)` path via `desktopFs`.
+ * When `isDirectory` is `true`, dots in the folder name are kept instead of treated as file extensions.
+ */
 export async function getIncrementedFilePath(
 	selectedPath: string,
 	fileName: string,

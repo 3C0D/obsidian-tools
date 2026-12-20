@@ -83,6 +83,10 @@ export class ToolsSettingTab extends PluginSettingTab {
 		return this.plugin.settings[key as keyof ToolsSettings];
 	}
 
+	/**
+	 * Overrides default declarative write handling so toggling a feature also saves settings
+	 * and invokes its live register/unregister callback immediately without requiring a reload.
+	 */
 	async setControlValue(key: string, value: unknown): Promise<void> {
 		const boolValue = Boolean(value);
 		if (key === 'openFolderAfterExport') {

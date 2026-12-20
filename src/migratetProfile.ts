@@ -5,6 +5,10 @@ import { openMigrateModal } from './migrateProfileModal.ts';
 import type { PluginTransferSelection } from './plugin-selection-modal.ts';
 import { picker } from './utils.ts';
 
+/**
+ * Desktop-only migration of `.obsidian/` directories and JSON configs between the current vault and another vault on disk.
+ * Uses native `fs` via `desktopFs` and triggers an Obsidian reload after importing.
+ */
 export async function migrateProfile(
 	plugin: Tools,
 	app: App,
@@ -75,6 +79,10 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/**
+ * Deep-merges JSON configs: merges plain objects recursively, unions root-level arrays
+ * (such as `community-plugins.json`), and replaces nested arrays (such as `hotkeys.json` bindings).
+ */
 export function deepMergeJson(target: unknown, source: unknown): unknown {
 	if (Array.isArray(source) && Array.isArray(target)) {
 		return [...new Set([...target, ...source])];
@@ -148,6 +156,10 @@ async function migrateVaultDirectories(
 	return errors;
 }
 
+/**
+ * Desktop-only plugin copier honoring independent `codePluginIds` and `dataPluginIds` selections.
+ * Always skips `node_modules`; when `pluginSelection` is `null`, copies all plugins and their `data.json`.
+ */
 async function copyPluginsDirectory(
 	srcPluginsDir: string,
 	destPluginsDir: string,
@@ -200,6 +212,10 @@ async function copyPluginsDirectory(
 	}
 }
 
+/**
+ * Recursively copies plugin files on desktop while skipping `node_modules` and root-level `data.json`
+ * (nested files such as `assets/data.json` are preserved).
+ */
 async function copyPluginCodeRecursive(
 	src: string,
 	dest: string,

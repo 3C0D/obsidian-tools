@@ -17,6 +17,9 @@ const SUPERSCRIPT_DIGITS: Record<string, string> = {
 	'9': '⁹'
 };
 
+/**
+ * Converts numeric footnote labels to Unicode superscripts (`1` → `¹`) and wraps named labels in parentheses.
+ */
 function formatFootnoteLabel(label: string): string {
 	if (/^\d+$/.test(label)) {
 		return label
@@ -27,6 +30,10 @@ function formatFootnoteLabel(label: string): string {
 	return `(${label})`;
 }
 
+/**
+ * Strips Markdown and Obsidian-specific syntax to produce plain text (safe on both desktop and mobile).
+ * Rule order is significant: embeds run before wiki-links, comments run after wiki-links, and fenced code blocks run before inline backticks.
+ */
 export function stripBasicMarkdown(text: string): string {
 	let s = text.replace(/\r\n?/g, '\n');
 

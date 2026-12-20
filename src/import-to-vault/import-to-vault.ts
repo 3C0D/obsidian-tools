@@ -41,6 +41,10 @@ export function removeImportToVault(app: App): void {
 	}
 }
 
+/**
+ * Strips Obsidian-forbidden filename characters (`#`, `^`, `[`, `]`, `|`) while preserving file extensions.
+ * Directories keep their full name intact even if it contains dots.
+ */
 function sanitizeObsidianName(name: string, isDirectory: boolean): string {
 	const path = getNodePath();
 	const parsed = isDirectory ? { name, ext: '' } : path.parse(name);
@@ -52,6 +56,10 @@ function sanitizeObsidianName(name: string, isDirectory: boolean): string {
 	return `${safeBase}${parsed.ext}`;
 }
 
+/**
+ * Desktop-only import flow that copies or moves external OS files/folders (or items from another vault) into the current vault.
+ * Uses native `fs` via `desktopFs` and sanitizes invalid Obsidian filename characters recursively.
+ */
 export async function importToVault(app: App, postPath?: string): Promise<void> {
 	const sourceChoice = await openImportSourceModal(app);
 	if (!sourceChoice) return;
@@ -101,6 +109,9 @@ export async function importToVault(app: App, postPath?: string): Promise<void> 
 	await processFiles(selectedPaths, destinationPath, confirm.move, pastOption);
 }
 
+/**
+ * Recursively checks whether a file or any descendant inside a folder needs Obsidian character sanitization (desktop-only `fs`).
+ */
 async function entryNeedsSanitization(srcPath: string): Promise<boolean> {
 	const path = getNodePath();
 	const stats = await desktopFs.stat(srcPath);
@@ -119,6 +130,9 @@ async function entryNeedsSanitization(srcPath: string): Promise<boolean> {
 	return false;
 }
 
+/**
+ * Recursively copies a directory on desktop while sanitizing unsafe file and folder names and counting renames.
+ */
 async function copyDirectorySanitized(
 	srcDir: string,
 	destDir: string,
