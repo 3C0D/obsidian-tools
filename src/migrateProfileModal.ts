@@ -1,6 +1,5 @@
-import * as path from 'path';
-import * as fs from 'fs-extra';
 import { App, Modal, Setting } from 'obsidian';
+import { desktopFs, getNodePath } from './desktop-node.ts';
 import { GenericConfirmModal } from './common/generic-confirm-modal.ts';
 import type Tools from './main.ts';
 import {
@@ -121,6 +120,7 @@ class MigrateModal extends Modal {
 	}
 
 	private getPluginPaths(): { source: string; destination: string } {
+		const path = getNodePath();
 		if (this.isImport) {
 			return {
 				source: path.join(this.dirPath, 'plugins'),
@@ -175,6 +175,7 @@ class MigrateModal extends Modal {
 		title: string,
 		items: Record<string, boolean>
 	): void {
+		const path = getNodePath();
 		const sectionEl = this.contentEl.createDiv();
 		sectionEl.createEl('h3', { text: title });
 
@@ -190,7 +191,7 @@ class MigrateModal extends Modal {
 				this.dirPath,
 				name + (title === 'Files' ? '.json' : '')
 			);
-			if (fs.existsSync(itemPath)) {
+			if (desktopFs.existsSync(itemPath)) {
 				const description = this.getItemDescription(
 					name,
 					title === 'Directories'
@@ -296,7 +297,8 @@ class MigrateModal extends Modal {
 	}
 
 	private async updateVaultItemsList(isDirectory: boolean): Promise<void> {
-		const items = await fs.readdir(this.dirPath, { withFileTypes: true });
+		const path = getNodePath();
+		const items = await desktopFs.readdir(this.dirPath, { withFileTypes: true });
 		const vaultItems = isDirectory
 			? this.plugin.settings.vaultDirs
 			: this.plugin.settings.vaultFiles;
@@ -359,10 +361,10 @@ class MigrateModal extends Modal {
 
 	private getPluginCount(): number {
 		try {
-			const pluginsPath = path.join(this.dirPath, 'plugins');
-			if (!fs.existsSync(pluginsPath)) return 0;
+			const pluginsPath = getNodePath().join(this.dirPath, 'plugins');
+			if (!desktopFs.existsSync(pluginsPath)) return 0;
 
-			const items = fs.readdirSync(pluginsPath, { withFileTypes: true });
+			const items = desktopFs.readdirSync(pluginsPath, { withFileTypes: true });
 			return items.filter((item) => item.isDirectory()).length;
 		} catch {
 			return 0;
@@ -371,10 +373,10 @@ class MigrateModal extends Modal {
 
 	private getThemeCount(): number {
 		try {
-			const themesPath = path.join(this.dirPath, 'themes');
-			if (!fs.existsSync(themesPath)) return 0;
+			const themesPath = getNodePath().join(this.dirPath, 'themes');
+			if (!desktopFs.existsSync(themesPath)) return 0;
 
-			const items = fs.readdirSync(themesPath, { withFileTypes: true });
+			const items = desktopFs.readdirSync(themesPath, { withFileTypes: true });
 			return items.filter((item) => item.isFile() && item.name.endsWith('.css'))
 				.length;
 		} catch {
@@ -384,10 +386,10 @@ class MigrateModal extends Modal {
 
 	private getSnippetCount(): number {
 		try {
-			const snippetsPath = path.join(this.dirPath, 'snippets');
-			if (!fs.existsSync(snippetsPath)) return 0;
+			const snippetsPath = getNodePath().join(this.dirPath, 'snippets');
+			if (!desktopFs.existsSync(snippetsPath)) return 0;
 
-			const items = fs.readdirSync(snippetsPath, { withFileTypes: true });
+			const items = desktopFs.readdirSync(snippetsPath, { withFileTypes: true });
 			return items.filter((item) => item.isFile() && item.name.endsWith('.css'))
 				.length;
 		} catch {
@@ -436,7 +438,7 @@ class MigrateModal extends Modal {
 		const { source } = this.getPluginPaths();
 		const destinationPluginsPath = this.isImport
 			? undefined
-			: path.join(this.dirPath, 'plugins');
+			: getNodePath().join(this.dirPath, 'plugins');
 
 		new PluginSelectionModal(
 			this.app,

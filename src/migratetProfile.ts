@@ -1,6 +1,5 @@
-import * as path from 'path';
-import * as fs from 'fs-extra';
 import { App, Notice } from 'obsidian';
+import { desktopFs, getNodePath } from './desktop-node.ts';
 import type Tools from './main.ts';
 import { openMigrateModal } from './migrateProfileModal.ts';
 import type { PluginTransferSelection } from './plugin-selection-modal.ts';
@@ -13,6 +12,7 @@ export async function migrateProfile(
 	customPath?: string
 ): Promise<void> {
 	try {
+		const path = getNodePath();
 		const sourceOrDest = customPath
 			? path.join(customPath, '.obsidian')
 			: await getVaultDirPath('.obsidian', isImport);
@@ -100,12 +100,13 @@ async function getVaultDirPath(
 	complement: string,
 	isImport = true
 ): Promise<string | null> {
+	const path = getNodePath();
 	const action = isImport ? 'source' : 'destination';
 	const dir = await picker(`Select ${action} vault folder`, ['openDirectory']);
 	if (!dir) return null;
 
 	const dirPath = path.join(dir as string, complement);
-	if (!(await fs.pathExists(dirPath))) {
+	if (!(await desktopFs.pathExists(dirPath))) {
 		new Notice('Select a valid vault folder!', 2500);
 		return null;
 	}
@@ -119,6 +120,7 @@ async function migrateVaultDirectories(
 	isImport = true,
 	pluginSelection: PluginTransferSelection | null = null
 ): Promise<string[]> {
+	const path = getNodePath();
 	const obsidian = app.vault.adapter.getFullPath('.obsidian');
 	const { vaultDirs } = plugin.settings;
 	const errors: string[] = [];
@@ -129,13 +131,13 @@ async function migrateVaultDirectories(
 		const srcDir = isImport ? path.join(dirPath, key) : path.join(obsidian, key);
 		const destination = isImport ? path.join(obsidian, key) : path.join(dirPath, key);
 
-		if (!(await fs.pathExists(srcDir))) continue;
+		if (!(await desktopFs.pathExists(srcDir))) continue;
 
 		try {
 			if (key === 'plugins') {
 				await copyPluginsDirectory(srcDir, destination, pluginSelection);
 			} else {
-				await fs.copy(srcDir, destination);
+				await desktopFs.copy(srcDir, destination);
 			}
 		} catch (err) {
 			console.error(`Error copying ${key}:`, err);
@@ -151,11 +153,12 @@ async function copyPluginsDirectory(
 	destPluginsDir: string,
 	pluginSelection: PluginTransferSelection | null
 ): Promise<void> {
-	await fs.ensureDir(destPluginsDir);
+	const path = getNodePath();
+	await desktopFs.ensureDir(destPluginsDir);
 	const codeSet = pluginSelection ? new Set(pluginSelection.codePluginIds) : null;
 	const dataSet = pluginSelection ? new Set(pluginSelection.dataPluginIds) : null;
 
-	const entries = await fs.readdir(srcPluginsDir, { withFileTypes: true });
+	const entries = await desktopFs.readdir(srcPluginsDir, { withFileTypes: true });
 	for (const entry of entries) {
 		if (!entry.isDirectory()) continue;
 
@@ -164,9 +167,9 @@ async function copyPluginsDirectory(
 
 		let pluginId = entry.name;
 		const manifestPath = path.join(srcPluginDir, 'manifest.json');
-		if (await fs.pathExists(manifestPath)) {
+		if (await desktopFs.pathExists(manifestPath)) {
 			try {
-				const manifest = await fs.readJson(manifestPath);
+				const manifest = await desktopFs.readJson<{ id?: string }>(manifestPath);
 				pluginId = manifest.id || entry.name;
 			} catch {
 				// Fallback to directory name if manifest.json cannot be parsed
@@ -180,7 +183,7 @@ async function copyPluginsDirectory(
 
 		if (!wantsCode && !wantsData) continue;
 
-		await fs.ensureDir(destPluginDir);
+		await desktopFs.ensureDir(destPluginDir);
 
 		if (wantsCode) {
 			await copyPluginCodeRecursive(srcPluginDir, destPluginDir, true);
@@ -188,8 +191,8 @@ async function copyPluginsDirectory(
 
 		if (wantsData) {
 			const srcDataPath = path.join(srcPluginDir, 'data.json');
-			if (await fs.pathExists(srcDataPath)) {
-				await fs.copy(srcDataPath, path.join(destPluginDir, 'data.json'), {
+			if (await desktopFs.pathExists(srcDataPath)) {
+				await desktopFs.copy(srcDataPath, path.join(destPluginDir, 'data.json'), {
 					overwrite: true
 				});
 			}
@@ -202,20 +205,21 @@ async function copyPluginCodeRecursive(
 	dest: string,
 	isPluginRoot: boolean
 ): Promise<void> {
-	await fs.ensureDir(dest);
-	const entries = await fs.readdir(src);
+	const path = getNodePath();
+	await desktopFs.ensureDir(dest);
+	const entries = await desktopFs.readdir(src);
 
 	for (const file of entries) {
 		if (isPluginRoot && file.toLowerCase() === 'data.json') continue;
 		const srcPath = path.join(src, file);
 		const destPath = path.join(dest, file);
-		const stats = await fs.stat(srcPath);
+		const stats = await desktopFs.stat(srcPath);
 
 		if (stats.isDirectory()) {
 			if (file === 'node_modules') continue;
 			await copyPluginCodeRecursive(srcPath, destPath, false);
 		} else if (stats.isFile()) {
-			await fs.copy(srcPath, destPath, { overwrite: true });
+			await desktopFs.copy(srcPath, destPath, { overwrite: true });
 		}
 	}
 }
@@ -226,6 +230,7 @@ async function migrateVaultJsonFiles(
 	dirPath: string,
 	isImport = true
 ): Promise<string[]> {
+	const path = getNodePath();
 	const obsidian = app.vault.adapter.getFullPath('.obsidian');
 	const { vaultFiles } = plugin.settings;
 	const errors: string[] = [];
@@ -240,18 +245,18 @@ async function migrateVaultJsonFiles(
 			? path.join(obsidian, `${key}.json`)
 			: path.join(dirPath, `${key}.json`);
 
-		if (!(await fs.pathExists(sourcePath))) continue;
+		if (!(await desktopFs.pathExists(sourcePath))) continue;
 
 		try {
-			const sourceContent: unknown = await fs.readJson(sourcePath);
+			const sourceContent: unknown = await desktopFs.readJson(sourcePath);
 			let destinationContent: unknown = {};
 
-			if (await fs.pathExists(destinationPath)) {
-				destinationContent = await fs.readJson(destinationPath);
+			if (await desktopFs.pathExists(destinationPath)) {
+				destinationContent = await desktopFs.readJson(destinationPath);
 			}
 
 			const mergedContent = deepMergeJson(destinationContent, sourceContent);
-			await fs.writeJson(destinationPath, mergedContent, { spaces: 2 });
+			await desktopFs.writeJson(destinationPath, mergedContent, { spaces: 2 });
 		} catch (error) {
 			console.error(`Error processing ${key}.json:`, error);
 			errors.push(`${key}.json`);

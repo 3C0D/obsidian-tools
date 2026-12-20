@@ -1,6 +1,5 @@
 import { App, ButtonComponent, Modal } from 'obsidian';
-import * as path from 'path';
-import * as fs from 'fs-extra';
+import { desktopFs, getNodePath } from './desktop-node.ts';
 import { GenericConfirmModal } from './common/generic-confirm-modal.ts';
 
 export interface PluginTransferSelection {
@@ -38,13 +37,14 @@ export async function findDevPluginOverwrites(
 	selection: PluginTransferSelection | null
 ): Promise<DevPluginOverwriteInfo[]> {
 	const results: DevPluginOverwriteInfo[] = [];
-	if (!(await fs.pathExists(sourcePluginsPath))) return results;
-	if (!(await fs.pathExists(destinationPluginsPath))) return results;
+	const path = getNodePath();
+	if (!(await desktopFs.pathExists(sourcePluginsPath))) return results;
+	if (!(await desktopFs.pathExists(destinationPluginsPath))) return results;
 
 	const codeSet = selection ? new Set(selection.codePluginIds) : null;
 	const dataSet = selection ? new Set(selection.dataPluginIds) : null;
 
-	const items = await fs.readdir(sourcePluginsPath, { withFileTypes: true });
+	const items = await desktopFs.readdir(sourcePluginsPath, { withFileTypes: true });
 	for (const item of items) {
 		if (!item.isDirectory()) continue;
 
@@ -52,9 +52,12 @@ export async function findDevPluginOverwrites(
 		let id = item.name;
 		let name = item.name;
 		const manifestPath = path.join(srcPath, 'manifest.json');
-		if (await fs.pathExists(manifestPath)) {
+		if (await desktopFs.pathExists(manifestPath)) {
 			try {
-				const manifest = await fs.readJson(manifestPath);
+				const manifest = await desktopFs.readJson<{
+					id?: string;
+					name?: string;
+				}>(manifestPath);
 				id = manifest.id || item.name;
 				name = manifest.name || id;
 			} catch {
@@ -70,15 +73,17 @@ export async function findDevPluginOverwrites(
 
 		const destPath = path.join(destinationPluginsPath, id);
 		const altDestPath = path.join(destinationPluginsPath, item.name);
-		const targetPath = (await fs.pathExists(destPath))
+		const targetPath = (await desktopFs.pathExists(destPath))
 			? destPath
-			: (await fs.pathExists(altDestPath))
+			: (await desktopFs.pathExists(altDestPath))
 				? altDestPath
 				: null;
 		if (!targetPath) continue;
 
-		const srcIsDev = await fs.pathExists(path.join(srcPath, 'node_modules'));
-		const destIsDev = await fs.pathExists(path.join(targetPath, 'node_modules'));
+		const srcIsDev = await desktopFs.pathExists(path.join(srcPath, 'node_modules'));
+		const destIsDev = await desktopFs.pathExists(
+			path.join(targetPath, 'node_modules')
+		);
 
 		if (destIsDev && !srcIsDev) {
 			results.push({
@@ -484,7 +489,8 @@ export class PluginSelectionModal extends Modal {
 		this.selectedData.clear();
 
 		try {
-			if (!(await fs.pathExists(this.pluginsPath))) return;
+			const path = getNodePath();
+			if (!(await desktopFs.pathExists(this.pluginsPath))) return;
 
 			const destinationPluginsPath = this.getDestinationPluginsPath();
 			const initialCodeSet = this.initialSelection
@@ -494,7 +500,9 @@ export class PluginSelectionModal extends Modal {
 				? new Set(this.initialSelection.dataPluginIds)
 				: null;
 
-			const items = await fs.readdir(this.pluginsPath, { withFileTypes: true });
+			const items = await desktopFs.readdir(this.pluginsPath, {
+				withFileTypes: true
+			});
 			const pluginDirs = items.filter((item) => item.isDirectory());
 
 			for (const dir of pluginDirs) {
@@ -506,9 +514,14 @@ export class PluginSelectionModal extends Modal {
 				let version: string | undefined;
 				let description: string | undefined;
 
-				if (await fs.pathExists(manifestPath)) {
+				if (await desktopFs.pathExists(manifestPath)) {
 					try {
-						const manifest = await fs.readJson(manifestPath);
+						const manifest = await desktopFs.readJson<{
+							id?: string;
+							name?: string;
+							version?: string;
+							description?: string;
+						}>(manifestPath);
 						id = manifest.id || dir.name;
 						name = manifest.name || dir.name;
 						version = manifest.version;
@@ -518,32 +531,36 @@ export class PluginSelectionModal extends Modal {
 					}
 				}
 
-				const hasDataJson = await fs.pathExists(
+				const hasDataJson = await desktopFs.pathExists(
 					path.join(pluginPath, 'data.json')
 				);
-				const isDevPlugin = await fs.pathExists(
+				const isDevPlugin = await desktopFs.pathExists(
 					path.join(pluginPath, 'node_modules')
 				);
 				if (isDevPlugin) this.devPluginCount++;
 
 				const destCandidate = path.join(destinationPluginsPath, id);
 				const destAltCandidate = path.join(destinationPluginsPath, dir.name);
-				const destPluginPath = (await fs.pathExists(destCandidate))
+				const destPluginPath = (await desktopFs.pathExists(destCandidate))
 					? destCandidate
-					: (await fs.pathExists(destAltCandidate))
+					: (await desktopFs.pathExists(destAltCandidate))
 						? destAltCandidate
 						: null;
 				const destinationExists = destPluginPath !== null;
 				const destinationIsDevPlugin = destPluginPath
-					? await fs.pathExists(path.join(destPluginPath, 'node_modules'))
+					? await desktopFs.pathExists(
+							path.join(destPluginPath, 'node_modules')
+						)
 					: false;
 
 				let destinationVersion: string | undefined;
 				if (destPluginPath) {
 					const destManifestPath = path.join(destPluginPath, 'manifest.json');
-					if (await fs.pathExists(destManifestPath)) {
+					if (await desktopFs.pathExists(destManifestPath)) {
 						try {
-							const destManifest = await fs.readJson(destManifestPath);
+							const destManifest = await desktopFs.readJson<{
+								version?: string;
+							}>(destManifestPath);
 							if (destManifest.version) {
 								destinationVersion = destinationIsDevPlugin
 									? `${destManifest.version} dev`
@@ -621,9 +638,14 @@ export class PluginSelectionModal extends Modal {
 	): Promise<string | null> {
 		if (!destPluginPath || !plugin.version) return null;
 		try {
-			const destinationManifestPath = path.join(destPluginPath, 'manifest.json');
-			if (!(await fs.pathExists(destinationManifestPath))) return null;
-			const destinationManifest = await fs.readJson(destinationManifestPath);
+			const destinationManifestPath = getNodePath().join(
+				destPluginPath,
+				'manifest.json'
+			);
+			if (!(await desktopFs.pathExists(destinationManifestPath))) return null;
+			const destinationManifest = await desktopFs.readJson<{ version?: string }>(
+				destinationManifestPath
+			);
 			const destinationVersion = destinationManifest.version;
 			if (!destinationVersion) return null;
 			return this.compareVersions(plugin.version, destinationVersion) < 0

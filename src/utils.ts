@@ -1,7 +1,5 @@
-import * as path from 'path';
-import * as os from 'os';
 import { App, Notice, Platform } from 'obsidian';
-import { existsSync, readFileSync } from 'fs';
+import { desktopFs, getNodeOs, getNodePath } from './desktop-node.ts';
 import { VaultChooser } from './vaultsModal.ts';
 import { migrateProfile } from './migratetProfile.ts';
 import type Tools from './main.ts';
@@ -36,6 +34,8 @@ interface ElectronWindowLike {
 }
 
 function getElectronRemote(): ElectronRemoteLike | null {
+	if (Platform.isMobile) return null;
+
 	try {
 		const remoteModule = require('@electron/remote') as ElectronRemoteLike;
 		if (remoteModule?.dialog || remoteModule?.shell) {
@@ -100,7 +100,8 @@ export async function openDirectoryInFileManager(dirPath: string): Promise<void>
 }
 
 function getVaultsConfigPath(): string | null {
-	const userDir: string = os.homedir();
+	const path = getNodePath();
+	const userDir: string = getNodeOs().homedir();
 	if (Platform.isWin) {
 		const appData = process.env.APPDATA || path.join(userDir, 'AppData', 'Roaming');
 		return path.join(appData, 'obsidian', 'obsidian.json');
@@ -130,7 +131,10 @@ function getVaultsConfigPath(): string | null {
 				'obsidian.json'
 			)
 		);
-		return candidates.find((candidate) => existsSync(candidate)) ?? candidates[0];
+		return (
+			candidates.find((candidate) => desktopFs.existsSync(candidate)) ??
+			candidates[0]
+		);
 	} else {
 		console.error('platform not supported');
 		new Notice('platform not supported');
@@ -154,7 +158,7 @@ function readObsidianConfig(): ObsidianJsonConfig | null {
 		const vaultsConfigPath = getVaultsConfigPath();
 		if (vaultsConfigPath) {
 			const vaultsConfigContent = JSON.parse(
-				readFileSync(vaultsConfigPath, 'utf8')
+				desktopFs.readFileSync(vaultsConfigPath, 'utf8')
 			);
 			return vaultsConfigContent as ObsidianJsonConfig;
 		} else {
@@ -171,6 +175,9 @@ function readObsidianConfig(): ObsidianJsonConfig | null {
 }
 
 export function getVaultPaths(app: App): string[] {
+	if (Platform.isMobile) return [];
+
+	const path = getNodePath();
 	const obsidianConfig = readObsidianConfig();
 	const currentVaultPath = path.resolve(app.vault.adapter.basePath);
 	if (obsidianConfig?.vaults) {
@@ -183,7 +190,7 @@ export function getVaultPaths(app: App): string[] {
 			if (
 				vaultPath &&
 				path.resolve(vaultPath) !== currentVaultPath &&
-				existsSync(vaultPath)
+				desktopFs.existsSync(vaultPath)
 			) {
 				paths.push(vaultPath);
 			}
@@ -194,6 +201,8 @@ export function getVaultPaths(app: App): string[] {
 }
 
 export function showVaultChooserModal(this: Tools, app: App, isImport: boolean): void {
+	if (Platform.isMobile) return;
+
 	new VaultChooser(app, isImport, (result) => {
 		migrateProfile(this, app, isImport, result).catch((error) => {
 			console.error(`Error during ${isImport ? 'import' : 'export'}:`, error);

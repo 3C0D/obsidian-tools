@@ -128,7 +128,8 @@ Select which plugins you want to export.
 
 ## Additional features
 - Each part of the plugin can be disabled in settings (with dual support for Obsidian 1.13+ searchable declarative settings and legacy `display()` on older versions).
-- Includes a setting to toggle opening the destination folder automatically after export.
+- Includes a setting to toggle opening the destination folder automatically after export (desktop only).
+- **Mobile & Desktop support (`isDesktopOnly: false`)**: `Copy text without markdown`, `Delete empty folders`, `Delete folders by name`, and `Search folders` work on both mobile and desktop. Disk and cross-vault tools (`Import to Vault`, `Transfer out of Vault`, `Import/Export vault profile`) load Node.js/Electron APIs lazily on desktop only and are hidden on mobile.
 
 [^1]: For developpers, copying plugins won't copy node-modules folders, so cloned repo will be copied super fast.
 [^2]: You can select several files holding alt.

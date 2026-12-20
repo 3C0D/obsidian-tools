@@ -1,6 +1,5 @@
-import * as path from 'path';
-import * as fs from 'fs-extra';
 import { App, type EventRef, Menu, Notice, TFolder } from 'obsidian';
+import { desktopFs, getNodePath } from '../desktop-node.ts';
 import type Tools from '../main.ts';
 import { getIncrementedFilePath } from '../move-ou-from-vault/copy-move-out-of-vault.ts';
 import {
@@ -43,6 +42,7 @@ export function removeImportToVault(app: App): void {
 }
 
 function sanitizeObsidianName(name: string, isDirectory: boolean): string {
+	const path = getNodePath();
 	const parsed = isDirectory ? { name, ext: '' } : path.parse(name);
 	const cleanedBase = parsed.name
 		.replace(INVALID_OBSIDIAN_CHARS, '')
@@ -56,6 +56,7 @@ export async function importToVault(app: App, postPath?: string): Promise<void> 
 	const sourceChoice = await openImportSourceModal(app);
 	if (!sourceChoice) return;
 
+	const path = getNodePath();
 	const isDirectory = sourceChoice.kind === 'folders';
 	const msg = `Choose ${isDirectory ? 'folder(s)' : 'file(s)'} to import`;
 	const selectedPaths = (await picker(
@@ -76,7 +77,7 @@ export async function importToVault(app: App, postPath?: string): Promise<void> 
 	for (const srcPath of selectedPaths) {
 		const rawName = path.basename(srcPath);
 		const safeName = sanitizeObsidianName(rawName, isDirectory);
-		if (await fs.pathExists(path.join(destinationPath, safeName))) {
+		if (await desktopFs.pathExists(path.join(destinationPath, safeName))) {
 			conflictingNames.push(safeName);
 		}
 	}
@@ -101,14 +102,15 @@ export async function importToVault(app: App, postPath?: string): Promise<void> 
 }
 
 async function entryNeedsSanitization(srcPath: string): Promise<boolean> {
-	const stats = await fs.stat(srcPath);
+	const path = getNodePath();
+	const stats = await desktopFs.stat(srcPath);
 	const rawName = path.basename(srcPath);
 	if (sanitizeObsidianName(rawName, stats.isDirectory()) !== rawName) {
 		return true;
 	}
 	if (!stats.isDirectory()) return false;
 
-	const children = await fs.readdir(srcPath);
+	const children = await desktopFs.readdir(srcPath);
 	for (const child of children) {
 		if (await entryNeedsSanitization(path.join(srcPath, child))) {
 			return true;
@@ -123,12 +125,13 @@ async function copyDirectorySanitized(
 	overwrite: boolean,
 	stats: { renamedCount: number }
 ): Promise<void> {
-	await fs.ensureDir(destDir);
-	const children = await fs.readdir(srcDir);
+	const path = getNodePath();
+	await desktopFs.ensureDir(destDir);
+	const children = await desktopFs.readdir(srcDir);
 
 	for (const child of children) {
 		const childSrc = path.join(srcDir, child);
-		const childStats = await fs.stat(childSrc);
+		const childStats = await desktopFs.stat(childSrc);
 		const isDir = childStats.isDirectory();
 		const safeName = sanitizeObsidianName(child, isDir);
 		if (safeName !== child) stats.renamedCount++;
@@ -137,7 +140,7 @@ async function copyDirectorySanitized(
 		if (isDir) {
 			await copyDirectorySanitized(childSrc, childDest, overwrite, stats);
 		} else {
-			await fs.copy(childSrc, childDest, { overwrite });
+			await desktopFs.copy(childSrc, childDest, { overwrite });
 		}
 	}
 }
@@ -148,12 +151,13 @@ async function processFiles(
 	move: boolean,
 	pastOption = 0
 ): Promise<void> {
+	const path = getNodePath();
 	const renameStats = { renamedCount: 0 };
 
 	for (const srcPath of selectedPaths) {
 		const rawName = path.basename(srcPath);
 		try {
-			const srcStats = await fs.stat(srcPath);
+			const srcStats = await desktopFs.stat(srcPath);
 			const isDir = srcStats.isDirectory();
 			const safeName = sanitizeObsidianName(rawName, isDir);
 			if (safeName !== rawName) renameStats.renamedCount++;
@@ -182,12 +186,12 @@ async function processFiles(
 			if (isDir && (await entryNeedsSanitization(srcPath))) {
 				await copyDirectorySanitized(srcPath, destination, overwrite, renameStats);
 				if (move) {
-					await fs.remove(srcPath);
+					await desktopFs.remove(srcPath);
 				}
 			} else if (move) {
-				await fs.move(srcPath, destination, { overwrite });
+				await desktopFs.move(srcPath, destination, { overwrite });
 			} else {
-				await fs.copy(srcPath, destination, { overwrite });
+				await desktopFs.copy(srcPath, destination, { overwrite });
 			}
 
 			const finalName = path.basename(destination);

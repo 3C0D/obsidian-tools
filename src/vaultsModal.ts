@@ -1,6 +1,6 @@
 import { Modal, App, Setting } from 'obsidian';
+import { getNodePath } from './desktop-node.ts';
 import { getVaultPaths } from './utils.ts';
-import * as path from 'path';
 
 export class VaultChooser extends Modal {
 	result: string;
@@ -59,6 +59,7 @@ export class VaultChooser extends Modal {
 	}
 
 	createVaultButtons(El: HTMLElement, _path: string): void {
+		const path = getNodePath();
 		const vaultDir: string = path.dirname(_path);
 		const vaultName: string = path.basename(_path);
 

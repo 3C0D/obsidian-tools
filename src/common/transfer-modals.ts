@@ -1,5 +1,5 @@
-import * as path from 'path';
 import { App, ButtonComponent, Modal, Setting, TFile } from 'obsidian';
+import { getNodePath } from '../desktop-node.ts';
 import { getVaultPaths } from '../utils.ts';
 
 export type ImportSourceChoice = {
@@ -100,6 +100,7 @@ class ImportSourceModal extends Modal {
 
 		const vaultPaths = getVaultPaths(this.app);
 		if (vaultPaths.length > 0) {
+			const path = getNodePath();
 			contentEl.createEl('h3', { text: 'Or from another vault' });
 			for (const vaultPath of vaultPaths) {
 				const vaultName = path.basename(vaultPath);
@@ -184,6 +185,7 @@ class ExportDestinationModal extends Modal {
 
 		const vaultPaths = getVaultPaths(this.app);
 		if (vaultPaths.length > 0) {
+			const path = getNodePath();
 			contentEl.createEl('h3', { text: 'Or to another vault' });
 			for (const vaultPath of vaultPaths) {
 				const vaultName = path.basename(vaultPath);

@@ -42,7 +42,8 @@ export const settingsList: ToggleElement[] = [
 			}
 		},
 		name: 'Import to vault / folder',
-		desc: 'Copy or move files and folders from your computer or another vault, sanitizing invalid Obsidian characters.'
+		desc: 'Copy or move files and folders from your computer or another vault, sanitizing invalid Obsidian characters.',
+		desktopOnly: true
 	},
 	{
 		setting: 'move-out-from-vault',
@@ -58,7 +59,8 @@ export const settingsList: ToggleElement[] = [
 			}
 		},
 		name: 'Transfer out of vault',
-		desc: 'Copy or move selected files and folders to an external folder or another Obsidian vault, optionally including linked files.'
+		desc: 'Copy or move selected files and folders to an external folder or another Obsidian vault, optionally including linked files.',
+		desktopOnly: true
 	},
 	{
 		setting: 'delete-folders-by-name',

@@ -1,6 +1,5 @@
 import { App, Notice, TFile, TFolder } from 'obsidian';
-import * as fs from 'fs-extra';
-import * as path from 'path';
+import { desktopFs, getNodePath } from '../desktop-node.ts';
 import type Tools from '../main.ts';
 import {
 	openExportDestinationModal,
@@ -110,7 +109,7 @@ async function fileAlreadyInDest(
 	selectedPath: string
 ): Promise<boolean> {
 	const { destinationPath } = getDestinationPath(app, file, selectedPath);
-	return fs.pathExists(destinationPath);
+	return desktopFs.pathExists(destinationPath);
 }
 
 async function moveItem(
@@ -142,6 +141,7 @@ function getDestinationPath(
 	file: TFile | TFolder,
 	selectedPath: string
 ): { filePath: string; fileName: string; destinationPath: string } {
+	const path = getNodePath();
 	const filePath = app.vault.adapter.getFullPath(file.path);
 	const fileName = path.basename(filePath);
 	const destinationPath = path.join(selectedPath, fileName);
@@ -159,6 +159,7 @@ async function makeCopy(
 	move: boolean
 ): Promise<FileOperationResult> {
 	try {
+		const path = getNodePath();
 		const resolvedSrc = path.resolve(normalizedFullPath);
 		const resolvedDestDir = path.resolve(selectedPath);
 		if (
@@ -177,7 +178,7 @@ async function makeCopy(
 				file instanceof TFolder
 			);
 		}
-		await fs.copy(normalizedFullPath, destinationPath, {
+		await desktopFs.copy(normalizedFullPath, destinationPath, {
 			overwrite: choice === 1
 		});
 		if (move) {
@@ -196,6 +197,7 @@ export async function getIncrementedFilePath(
 	fileName: string,
 	isDirectory = false
 ): Promise<string> {
+	const path = getNodePath();
 	const parsed = isDirectory
 		? { name: fileName, ext: '' }
 		: path.parse(fileName);
@@ -207,7 +209,7 @@ export async function getIncrementedFilePath(
 	let version = match ? parseInt(match[2], 10) + 1 : 1;
 	let versionedFileName = `${stem} (${version})${extension}`;
 
-	while (await fs.pathExists(path.join(selectedPath, versionedFileName))) {
+	while (await desktopFs.pathExists(path.join(selectedPath, versionedFileName))) {
 		version++;
 		versionedFileName = `${stem} (${version})${extension}`;
 	}

@@ -23,6 +23,7 @@ declare module 'obsidian-typings' {
 		callback: (app: App, plugin: Tools, value: boolean) => Promise<void>;
 		name: string;
 		desc?: string;
+		desktopOnly?: boolean;
 	}
 }
 

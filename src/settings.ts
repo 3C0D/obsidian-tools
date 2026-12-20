@@ -1,4 +1,4 @@
-import { App, PluginSettingTab, Setting } from 'obsidian';
+import { App, Platform, PluginSettingTab, Setting } from 'obsidian';
 import type { ToggleElement, ToolsSettings, toToggle } from 'obsidian-typings';
 import type Tools from './main.ts';
 import { settingsList } from './types/variables.ts';
@@ -30,16 +30,22 @@ export class ToolsSettingTab extends PluginSettingTab {
 		this.plugin = plugin;
 	}
 
+	private getVisibleSettings(): ToggleElement[] {
+		return Platform.isMobile
+			? settingsList.filter((el) => !el.desktopOnly)
+			: settingsList;
+	}
+
 	/**
 	 * Obsidian 1.13+ declarative settings API (searchable, keyboard-navigable).
 	 * Keeps display() below for dual support on Obsidian < 1.13.0.
 	 */
 	getSettingDefinitions(): DeclarativeGroupDefinition[] {
-		return [
+		const groups: DeclarativeGroupDefinition[] = [
 			{
 				type: 'group',
 				heading: 'Features',
-				items: settingsList.map((el) => ({
+				items: this.getVisibleSettings().map((el) => ({
 					name: el.name,
 					...(el.desc ? { desc: el.desc } : {}),
 					control: {
@@ -48,8 +54,11 @@ export class ToolsSettingTab extends PluginSettingTab {
 						defaultValue: true
 					}
 				}))
-			},
-			{
+			}
+		];
+
+		if (!Platform.isMobile) {
+			groups.push({
 				type: 'group',
 				heading: 'Transfer & Export',
 				items: [
@@ -64,8 +73,10 @@ export class ToolsSettingTab extends PluginSettingTab {
 						}
 					}
 				]
-			}
-		];
+			});
+		}
+
+		return groups;
 	}
 
 	getControlValue(key: string): unknown {
@@ -97,22 +108,24 @@ export class ToolsSettingTab extends PluginSettingTab {
 		const { containerEl: El } = this;
 		El.empty();
 		El.createEl('h2', { text: 'My tools' });
-		this.addSettingsToggleHandlers(El, settingsList);
+		this.addSettingsToggleHandlers(El, this.getVisibleSettings());
 
-		El.createEl('h3', { text: 'Transfer & Export' });
-		new Setting(El)
-			.setName('Open destination folder after export')
-			.setDesc(
-				'Automatically open the destination folder in your OS file manager after transferring files out of the vault.'
-			)
-			.addToggle((toggle) => {
-				toggle
-					.setValue(this.plugin.settings.openFolderAfterExport)
-					.onChange(async (value) => {
-						this.plugin.settings.openFolderAfterExport = value;
-						await this.plugin.saveSettings();
-					});
-			});
+		if (!Platform.isMobile) {
+			El.createEl('h3', { text: 'Transfer & Export' });
+			new Setting(El)
+				.setName('Open destination folder after export')
+				.setDesc(
+					'Automatically open the destination folder in your OS file manager after transferring files out of the vault.'
+				)
+				.addToggle((toggle) => {
+					toggle
+						.setValue(this.plugin.settings.openFolderAfterExport)
+						.onChange(async (value) => {
+							this.plugin.settings.openFolderAfterExport = value;
+							await this.plugin.saveSettings();
+						});
+				});
+		}
 	}
 
 	addSettingsToggleHandlers(El: HTMLElement, items: ToggleElement[]): void {
