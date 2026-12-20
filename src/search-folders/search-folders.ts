@@ -85,15 +85,16 @@ class FolderListModal extends FuzzySuggestModal<TFolder> {
 		return `${folder.path} ${contentInfo}`;
 	}
 
-	onChooseItem(folder: TFolder, evt: MouseEvent | KeyboardEvent): void {
-		// Reveal the folder in explorer
-		console.log('Folder revealed:', folder.path);
-
-		// Use the file explorer view to reveal the folder
+	onChooseItem(folder: TFolder, _evt: MouseEvent | KeyboardEvent): void {
 		const fileExplorer = this.app.workspace.getLeavesOfType('file-explorer')[0];
-		if (fileExplorer && fileExplorer.view) {
-			// @ts-expect-error - The fileExplorer.view.revealInFolder method exists but is not in the type definitions
-			fileExplorer.view.revealInFolder(folder);
+		if (fileExplorer?.view) {
+			void this.app.workspace.revealLeaf(fileExplorer);
+			const view = fileExplorer.view as unknown as {
+				revealInFolder?: (target: TFolder) => void;
+			};
+			if (typeof view.revealInFolder === 'function') {
+				view.revealInFolder(folder);
+			}
 		}
 
 		this.close();

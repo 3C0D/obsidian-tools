@@ -41,7 +41,8 @@ export const settingsList: ToggleElement[] = [
 				removeImportToVault(app);
 			}
 		},
-		name: 'move/copy to vault'
+		name: 'Import to vault / folder',
+		desc: 'Copy or move files and folders from your computer or another vault, sanitizing invalid Obsidian characters.'
 	},
 	{
 		setting: 'move-out-from-vault',
@@ -56,7 +57,8 @@ export const settingsList: ToggleElement[] = [
 				unregisterOutOfVault(app);
 			}
 		},
-		name: 'move out from vault'
+		name: 'Transfer out of vault',
+		desc: 'Copy or move selected files and folders to an external folder or another Obsidian vault, optionally including linked files.'
 	},
 	{
 		setting: 'delete-folders-by-name',
@@ -77,7 +79,8 @@ export const settingsList: ToggleElement[] = [
 				app.commands.removeCommand('obsidian-my-tools:delete-folders-by-name');
 			}
 		},
-		name: 'delete folders by name'
+		name: 'Delete folders by name',
+		desc: 'Find and move to trash all folders sharing a chosen name across the vault.'
 	},
 	{
 		setting: 'search-folders',
@@ -98,7 +101,8 @@ export const settingsList: ToggleElement[] = [
 				app.commands.removeCommand('obsidian-my-tools:search-folders');
 			}
 		},
-		name: 'search folders'
+		name: 'Search folders',
+		desc: 'Group duplicate folder names with item counts and reveal any match in the File Explorer.'
 	},
 	{
 		setting: 'delete-empty-folders',
@@ -113,7 +117,8 @@ export const settingsList: ToggleElement[] = [
 				removeDeleteEmptyFolders(app);
 			}
 		},
-		name: 'delete empty folders'
+		name: 'Delete empty folders',
+		desc: 'Recursively find empty folders in the vault or a selected directory and move them to trash.'
 	},
 	{
 		setting: 'copy-without-markdown',
@@ -136,6 +141,7 @@ export const settingsList: ToggleElement[] = [
 				app.commands.removeCommand('obsidian-my-tools:copy-without-markdown');
 			}
 		},
-		name: 'copy text without markdown'
+		name: 'Copy text without markdown',
+		desc: 'Copy the selection (or full note) as plain text stripped of Markdown and Obsidian syntax.'
 	}
 ];

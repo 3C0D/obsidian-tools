@@ -70,6 +70,7 @@ export class VaultChooser extends Modal {
 					.setCta()
 					.setIcon('checkmark')
 					.onClick(() => {
+						this.close();
 						this.onSubmit(_path);
 					});
 			});
@@ -79,6 +80,7 @@ export class VaultChooser extends Modal {
 		setting.settingEl.addEventListener('click', (e) => {
 			// Éviter de déclencher si on clique déjà sur le bouton
 			if (!(e.target as HTMLElement).closest('.setting-item-control')) {
+				this.close();
 				this.onSubmit(_path);
 			}
 		});

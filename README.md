@@ -108,7 +108,7 @@ Select which plugins you want to export.
 ## Search folders:
 - Find all folders with the same name across your vault
 - Shows folder content information (empty or number of files/subfolders)
-- Click or press Enter on a folder to reveal it in the explorer
+- Click or press Enter on a folder to reveal the File Explorer pane and highlight it
 
 ## Delete empty folders:
 - Recursively find and delete all empty folders in your vault or within a specific folder
@@ -127,7 +127,8 @@ Select which plugins you want to export.
 - Access via command palette: "Copy text without markdown"
 
 ## Additional features
-- Each part of the plugin can be disabled in settings.
+- Each part of the plugin can be disabled in settings (with dual support for Obsidian 1.13+ searchable declarative settings and legacy `display()` on older versions).
+- Includes a setting to toggle opening the destination folder automatically after export.
 
 [^1]: For developpers, copying plugins won't copy node-modules folders, so cloned repo will be copied super fast.
 [^2]: You can select several files holding alt.

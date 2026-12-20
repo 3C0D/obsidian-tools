@@ -4,6 +4,7 @@ import { App, Notice, Platform } from 'obsidian';
 import { existsSync, readFileSync } from 'fs';
 import { VaultChooser } from './vaultsModal.ts';
 import { migrateProfile } from './migratetProfile.ts';
+import type Tools from './main.ts';
 
 interface OpenDialogResult {
 	canceled: boolean;
@@ -192,7 +193,7 @@ export function getVaultPaths(app: App): string[] {
 	return [];
 }
 
-export function showVaultChooserModal(app: App, isImport: boolean): void {
+export function showVaultChooserModal(this: Tools, app: App, isImport: boolean): void {
 	new VaultChooser(app, isImport, (result) => {
 		migrateProfile(this, app, isImport, result).catch((error) => {
 			console.error(`Error during ${isImport ? 'import' : 'export'}:`, error);
