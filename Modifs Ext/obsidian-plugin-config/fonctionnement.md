@@ -66,5 +66,5 @@ Mémo court et structuré pour ne pas avoir à relire tout le dépôt `3C0D/obsi
 - `21d8e8c` : nettoyage du message de commit (`cleanInput`) et saut de `commit` + `push` s’il n’y a rien à committer dans `release.ts`.
 - Version alignée à `1.7.6` dans `package.json` et `bin/obsidian-inject.js`.
 
-### Points encore à décider (un par un)
-1. **`templates/scripts/utils.ts`** *(mineur)* : `.obsidian` codé en dur pour le coffre de dev (`copyFilesToTargetDir` / `getVaultPath`).
+### Points encore à décider
+- Aucun pour l’instant — tout ce qui a été validé est dans `changes.patch` *(les pistes futures sont dans `idees.md`)*.

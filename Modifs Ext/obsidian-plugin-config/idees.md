@@ -15,3 +15,8 @@ Pistes à évaluer plus tard (non incluses dans `changes.patch` pour l’instant
 ## 2. Demander `OBSIDIAN_REST_API_KEY` dans `yarn real` (optionnel)
 - **Constat actuel** : `reload.ts` affiche juste un warning si la clé est absente ou encore égale à `your_api_key_here`.
 - **Idée** : ne pas bloquer le build, mais éventuellement proposer une seule fois de saisir la clé (ou indiquer comment activer *Local REST API* dans Obsidian).
+
+## 3. Supporter un dossier de config personnalisé dans `templates/scripts/utils.ts` (à vérifier plus tard)
+- **Ce que c’est** : dans Obsidian, on peut renommer le dossier caché `.obsidian` (par exemple en `.obsidian-dev`).
+- **Constat actuel** : les scripts de dev (`yarn dev`, `yarn real`) cherchent uniquement `.obsidian/plugins/`.
+- **À vérifier plus tard** : ajouter un champ optionnel dans `.env` (ex. `CONFIG_DIR`) seulement si tu utilises un jour un dossier de config renommé.
