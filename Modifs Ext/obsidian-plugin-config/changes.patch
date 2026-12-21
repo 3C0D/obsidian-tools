@@ -1,0 +1,1004 @@
+diff --git a/bin/obsidian-inject.js b/bin/obsidian-inject.js
+index 87a1ff6..eeda78a 100644
+--- a/bin/obsidian-inject.js
++++ b/bin/obsidian-inject.js
+@@ -36,17 +36,17 @@ Injection system for autonomous Obsidian plugins
+ USAGE:
+   obsidian-inject                    # Inject in current directory (with confirmation)
+   obsidian-inject <path>             # Inject by path (with confirmation)
+-  obsidian-inject <path> --no        # Inject without confirmation
++  obsidian-inject <path> --yes       # Inject without confirmation
+   obsidian-inject --help, -h         # Show this help
+ 
+ OPTIONS:
+-  --no, -n                           # Skip confirmation prompts (auto-confirm all)
++  --yes, -y                          # Skip confirmation prompts (auto-confirm all)
+   --dry-run                          # Verification only (no changes)
+ 
+ EXAMPLES:
+   cd my-plugin && obsidian-inject
+   obsidian-inject ../my-other-plugin
+-  obsidian-inject ../my-plugin --no
++  obsidian-inject ../my-plugin --yes
+   obsidian-inject "C:\\Users\\dev\\plugins\\my-plugin"
+ 
+ WHAT IS INJECTED:
+@@ -82,7 +82,7 @@ async function main() {
+   }
+ 
+   // Parse arguments
+-  const noConfirm = args.includes('--no') || args.includes('-n');
++  const noConfirm = args.includes('--yes') || args.includes('-y');
+   const dryRun = args.includes('--dry-run');
+   const pathArg = args.find(arg => !arg.startsWith('-'));
+ 
+diff --git a/scripts/build-npm.ts b/scripts/build-npm.ts
+index 6553d45..604c15d 100644
+--- a/scripts/build-npm.ts
++++ b/scripts/build-npm.ts
+@@ -61,17 +61,17 @@ Injection system for autonomous Obsidian plugins
+ USAGE:
+   obsidian-inject                    # Inject in current directory (with confirmation)
+   obsidian-inject <path>             # Inject by path (with confirmation)
+-  obsidian-inject <path> --no        # Inject without confirmation
++  obsidian-inject <path> --yes       # Inject without confirmation
+   obsidian-inject --help, -h         # Show this help
+ 
+ OPTIONS:
+-  --no, -n                           # Skip confirmation prompts (auto-confirm all)
++  --yes, -y                          # Skip confirmation prompts (auto-confirm all)
+   --dry-run                          # Verification only (no changes)
+ 
+ EXAMPLES:
+   cd my-plugin && obsidian-inject
+   obsidian-inject ../my-other-plugin
+-  obsidian-inject ../my-plugin --no
++  obsidian-inject ../my-plugin --yes
+   obsidian-inject "C:\\\\Users\\\\dev\\\\plugins\\\\my-plugin"
+ 
+ WHAT IS INJECTED:
+@@ -107,7 +107,7 @@ async function main() {
+   }
+ 
+   // Parse arguments
+-  const noConfirm = args.includes('--no') || args.includes('-n');
++  const noConfirm = args.includes('--yes') || args.includes('-y');
+   const dryRun = args.includes('--dry-run');
+   const pathArg = args.find(arg => !arg.startsWith('-'));
+ 
+diff --git a/scripts/inject-core.ts b/scripts/inject-core.ts
+index f584194..b395dec 100644
+--- a/scripts/inject-core.ts
++++ b/scripts/inject-core.ts
+@@ -124,6 +124,21 @@ export async function ensurePluginConfigClean(): Promise<void> {
+       gitExec(`git commit -m "${msg}"`, configRoot);
+ 
+       const branch = gitOutput('git rev-parse --abbrev-ref HEAD', configRoot);
++      const rl = createReadlineInterface();
++      let shouldPush = false;
++      try {
++        shouldPush = await askConfirmation(
++          `Push committed plugin-config changes to origin/${branch}?`,
++          rl
++        );
++      } finally {
++        rl.close();
++      }
++
++      if (!shouldPush) {
++        console.log(`⏭️  Committed locally (push skipped)`);
++        return;
++      }
+ 
+       try {
+         gitExec(`git push origin ${branch}`, configRoot);
+@@ -270,6 +285,35 @@ interface FileEntry {
+   src: string; // path relative to configRoot
+   dest: string; // absolute path in target plugin
+   mergeEnv?: boolean; // special .env merge logic
++  isReleaseWorkflow?: boolean; // comment-insensitive yarn test comparison
++  onlyIfDirMissing?: string; // relative dir name; inject only when missing
++}
++
++const RELEASE_TEST_COMMENT_RE =
++  /^[ \t]*# Uncomment to run tests before releasing[ \t]*\r?\n/gm;
++const RELEASE_TEST_LINE_RE = /^([ \t]*)#?[ \t]*yarn test[ \t]*$/gm;
++const RELEASE_TEST_ACTIVE_RE = /^[ \t]*yarn test[ \t]*$/m;
++const RELEASE_TEST_ANY_RE = /^[ \t]*#?[ \t]*yarn test[ \t]*$/m;
++
++/**
++ * Normalize release.yml content so commenting/uncommenting `yarn test`
++ * is ignored when comparing against the template.
++ */
++function normalizeReleaseYml(content: string): string {
++  return content
++    .replace(/\r\n/g, '\n')
++    .replace(RELEASE_TEST_COMMENT_RE, '')
++    .replace(RELEASE_TEST_LINE_RE, '$1yarn test');
++}
++
++/**
++ * Apply the user's choice for running `yarn test` inside release.yml.
++ */
++function applyReleaseTestPreference(template: string, enabled: boolean): string {
++  if (!enabled) return template;
++  return template
++    .replace(RELEASE_TEST_COMMENT_RE, '')
++    .replace(RELEASE_TEST_LINE_RE, '$1yarn test');
+ }
+ 
+ /**
+@@ -340,26 +384,35 @@ function buildFileList(targetPath: string): FileEntry[] {
+   for (const src of workflowFiles) {
+     entries.push({
+       src,
+-      dest: path.join(targetPath, src.replace('templates/', ''))
++      dest: path.join(targetPath, src.replace('templates/', '')),
++      isReleaseWorkflow: src.endsWith('/release.yml')
+     });
+   }
+ 
++  // Optional tests folder memo (only proposed when tests/ does not exist yet)
++  entries.push({
++    src: 'templates/tests/README.md',
++    dest: path.join(targetPath, 'tests', 'README.md'),
++    onlyIfDirMissing: 'tests'
++  });
++
+   return entries;
+ }
+ 
+ /**
+  * Compare source templates with existing target files.
+  * Prompt user only when content differs and file already exists.
+- * Returns the Set of dest paths approved for injection.
++ * Returns the approved destination paths and whether release.yml should run `yarn test`.
+  */
+ export async function diffAndPromptFiles(
+   targetPath: string,
+   autoConfirm: boolean
+-): Promise<Set<string>> {
++): Promise<{ approved: Set<string>; enableReleaseTests: boolean }> {
+   const rl = autoConfirm ? null : createReadlineInterface();
+   const configRoot = await findPluginConfigRoot();
+   const entries = buildFileList(targetPath);
+   const approved = new Set<string>();
++  let enableReleaseTests = false;
+ 
+   console.log(`\n🔍 Comparing files with existing content...`);
+ 
+@@ -381,9 +434,41 @@ export async function diffAndPromptFiles(
+       continue;
+     }
+ 
+-    // Target doesn't exist yet → inject without prompting
++    // Optional folder memo: never touch if the directory already exists
++    if (entry.onlyIfDirMissing) {
++      const dirPath = path.join(targetPath, entry.onlyIfDirMissing);
++      if (await isValidPath(dirPath)) {
++        continue;
++      }
++      const relDest = path.relative(targetPath, entry.dest).replace(/\\/g, '/');
++      if (autoConfirm) {
++        console.log(`   ✅ ${relDest} (will be created)`);
++        approved.add(entry.dest);
++      } else {
++        const createMemo = await askConfirmation(
++          `   Create ${entry.onlyIfDirMissing}/ folder with a short README.md memo?`,
++          rl!
++        );
++        if (createMemo) {
++          approved.add(entry.dest);
++        } else {
++          console.log(`   ⏭️  Skipped ${relDest}`);
++        }
++      }
++      continue;
++    }
++
++    // Target doesn't exist yet → inject without prompting (except release test choice)
+     if (!(await isValidPath(entry.dest))) {
+       approved.add(entry.dest);
++      if (entry.isReleaseWorkflow) {
++        enableReleaseTests = autoConfirm
++          ? true
++          : await askConfirmation(
++              '   Enable "yarn test" during GitHub release? (if no, added commented out)',
++              rl!
++            );
++      }
+       continue;
+     }
+ 
+@@ -413,8 +498,12 @@ export async function diffAndPromptFiles(
+ 
+     const destContent = await readFile(entry.dest, 'utf8');
+ 
+-    // Identical → skip silently
+-    if (srcContent === destContent) {
++    // Identical → skip silently (ignoring commented vs uncommented `yarn test` in release.yml)
++    const isUnchanged = entry.isReleaseWorkflow
++      ? normalizeReleaseYml(srcContent) === normalizeReleaseYml(destContent)
++      : srcContent === destContent;
++
++    if (isUnchanged) {
+       console.log(
+         `   ✅ ${path.relative(targetPath, entry.dest).replace(/\\/g, '/')} (unchanged)`
+       );
+@@ -425,20 +514,36 @@ export async function diffAndPromptFiles(
+     hasChanges = true;
+     const relDest = path.relative(targetPath, entry.dest);
+ 
++    let shouldUpdate = autoConfirm;
+     if (autoConfirm) {
+       console.log(`   ✅ ${relDest.replace(/\\/g, '/')} (will be updated)`);
+-      approved.add(entry.dest);
+     } else {
+-      const update = await askConfirmation(
++      shouldUpdate = await askConfirmation(
+         `   Update ${relDest.replace(/\\/g, '/')}? (content differs)`,
+         rl!
+       );
+-      if (update) {
+-        approved.add(entry.dest);
+-      } else {
++      if (!shouldUpdate) {
+         console.log(`   ⏭️  Kept existing ${relDest.replace(/\\/g, '/')}`);
+       }
+     }
++
++    if (shouldUpdate) {
++      approved.add(entry.dest);
++      if (entry.isReleaseWorkflow) {
++        const normalizedDest = destContent.replace(/\r\n/g, '\n');
++        if (RELEASE_TEST_ANY_RE.test(normalizedDest)) {
++          // Preserve existing commented/uncommented choice on update
++          enableReleaseTests = RELEASE_TEST_ACTIVE_RE.test(normalizedDest);
++        } else {
++          enableReleaseTests = autoConfirm
++            ? true
++            : await askConfirmation(
++                '   Enable "yarn test" during GitHub release? (if no, added commented out)',
++                rl!
++              );
++        }
++      }
++    }
+   }
+ 
+   if (!hasChanges) {
+@@ -446,7 +551,7 @@ export async function diffAndPromptFiles(
+   }
+ 
+   if (rl) rl.close();
+-  return approved;
++  return { approved, enableReleaseTests };
+ }
+ 
+ /**
+@@ -454,7 +559,8 @@ export async function diffAndPromptFiles(
+  */
+ export async function injectScripts(
+   targetPath: string,
+-  approvedDests: Set<string>
++  approvedDests: Set<string>,
++  enableReleaseTests: boolean = false
+ ): Promise<void> {
+   const scriptsPath = path.join(targetPath, 'scripts');
+ 
+@@ -464,145 +570,84 @@ export async function injectScripts(
+   }
+ 
+   await cleanOldScripts(scriptsPath, approvedDests);
+-  await cleanOldLintFiles(targetPath);
+-
+-  const scriptFiles = [
+-    'templates/scripts/utils.ts',
+-    'templates/scripts/esbuild.config.ts',
+-    'templates/scripts/acp.ts',
+-    'templates/scripts/update-version.ts',
+-    'templates/scripts/release.ts',
+-    'templates/scripts/help.ts',
+-    'templates/scripts/constants.ts',
+-    'templates/scripts/env.ts',
+-    'templates/scripts/reload.ts',
+-    'templates/scripts/typingsPlugin.ts'
+-  ];
+-
+-  // Files that need value-preserving merge instead
+-  // of full overwrite (user fills in their paths)
+-  const mergeEnvFile = new Set(['.env']);
+-
+-  // Files with .template suffix (NPM excludes dotfiles)
+-  // Map: { source: targetName }
+-  const configFileMap: Record<string, string> = {
+-    'templates/tsconfig.json.template': 'tsconfig.json',
+-    'templates/gitignore.template': '.gitignore',
+-    'templates/eslint.config.mts': 'eslint.config.mts',
+-    'templates/.editorconfig': '.editorconfig',
+-    'templates/.prettierrc': '.prettierrc',
+-    'templates/.prettierignore': '.prettierignore',
+-    'templates/npmrc.template': '.npmrc',
+-    'templates/.gitattributes': '.gitattributes',
+-    'templates/env.template': '.env'
+-  };
+-
+-  const configVscodeMap: Record<string, string> = {
+-    'templates/.vscode/settings.json': '.vscode/settings.json',
+-    'templates/.vscode/tasks.json': '.vscode/tasks.json',
+-    'templates/.vscode/extensions.json': '.vscode/extensions.json'
+-  };
+-
+-  const workflowFiles = [
+-    'templates/.github/workflows/release.yml',
+-    'templates/.github/workflows/release-body.md'
+-  ];
+-
+-  console.log(`\n📥 Copying scripts from local files...`);
+-
+-  for (const scriptFile of scriptFiles) {
+-    try {
+-      const fileName = path.basename(scriptFile);
+-      const targetFile = path.join(scriptsPath, fileName);
+-      if (!approvedDests.has(targetFile)) {
+-        console.log(`   ⏭️  Skipped ${fileName} (kept existing)`);
+-        continue;
+-      }
+-      const content = await copyFromLocal(scriptFile);
+-      await writeFile(targetFile, content, 'utf8');
+-      console.log(`   ✅ ${fileName}`);
+-    } catch (error) {
+-      console.error(`   ❌ Failed to inject ${scriptFile}: ${error}`);
+-    }
++  if (approvedDests.has(path.join(targetPath, 'eslint.config.mts'))) {
++    await cleanOldLintFiles(targetPath);
+   }
+ 
+-  console.log(`\n📥 Copying config files...`);
++  const entries = buildFileList(targetPath);
++  console.log(`\n📥 Copying scripts and config files...`);
+ 
+-  // Copy root config files
+-  for (const [src, destName] of Object.entries(configFileMap)) {
+-    // Skip if not approved by diff step
+-    const targetFile = path.join(targetPath, destName);
+-    if (!approvedDests.has(targetFile)) {
+-      continue; // already logged during diff step
++  for (const entry of entries) {
++    const relDest = path.relative(targetPath, entry.dest).replace(/\\/g, '/');
++    if (!approvedDests.has(entry.dest)) {
++      if (relDest.startsWith('scripts/')) {
++        console.log(`   ⏭️  Skipped ${path.basename(entry.dest)} (kept existing)`);
++      }
++      continue;
+     }
+ 
+     try {
+-      const templateContent = await copyFromLocal(src);
++      const templateContent = await copyFromLocal(entry.src);
++      const targetDir = path.dirname(entry.dest);
++      if (!(await isValidPath(targetDir))) {
++        await mkdir(targetDir, { recursive: true });
++      }
+ 
+-      // For .env: merge existing values into the template
+-      if (mergeEnvFile.has(destName) && (await isValidPath(targetFile))) {
+-        const existing = await readFile(targetFile, 'utf8');
+-        const existingVals: Record<string, string> = {};
++      // For .env: keep existing content untouched (including custom keys) and append only missing keys
++      if (entry.mergeEnv && (await isValidPath(entry.dest))) {
++        const existing = await readFile(entry.dest, 'utf8');
++        const existingKeys = new Set<string>();
+         for (const line of existing.split(/\r?\n/)) {
+           const m = line.match(/^([^#=]+)=(.*)$/);
+-          if (m) existingVals[m[1].trim()] = m[2].trim();
++          if (m) existingKeys.add(m[1].trim());
+         }
+-        const merged = templateContent
+-          .split(/\r?\n/)
+-          .map((line) => {
+-            const m = line.match(/^([^#=]+)=(.*)$/);
+-            if (m) {
+-              const key = m[1].trim();
+-              const val = existingVals[key] ?? m[2].trim();
+-              return `${key}=${val}`;
++
++        const additions: string[] = [];
++        const addedKeys: string[] = [];
++        let lastComment: string | null = null;
++        for (const line of templateContent.split(/\r?\n/)) {
++          const trimmed = line.trim();
++          if (!trimmed) {
++            lastComment = null;
++            continue;
++          }
++          if (trimmed.startsWith('#')) {
++            lastComment = line;
++            continue;
++          }
++          const m = line.match(/^([^#=]+)=(.*)$/);
++          if (m) {
++            const key = m[1].trim();
++            if (!existingKeys.has(key)) {
++              if (lastComment) additions.push(lastComment);
++              additions.push(line);
++              addedKeys.push(key);
+             }
+-            return line;
+-          })
+-          .join('\n');
+-        await writeFile(targetFile, merged, 'utf8');
+-        console.log(`   ✅ ${destName} (values preserved)`);
++          }
++          lastComment = null;
++        }
++
++        if (additions.length === 0) {
++          console.log(`   ✅ ${relDest} (unchanged)`);
++        } else {
++          const normalizedExisting = existing.replace(/\r?\n$/, '');
++          const updated = normalizedExisting
++            ? `${normalizedExisting}\n${additions.join('\n')}\n`
++            : `${additions.join('\n')}\n`;
++          await writeFile(entry.dest, updated, 'utf8');
++          console.log(`   ✅ ${relDest} (added: ${addedKeys.join(', ')})`);
++        }
+         continue;
+       }
+ 
+-      await writeFile(targetFile, templateContent, 'utf8');
+-      console.log(`   ✅ ${destName}`);
+-    } catch (error) {
+-      console.error(`   ❌ Failed to inject ${destName}: ${error}`);
+-    }
+-  }
++      const contentToWrite = entry.isReleaseWorkflow
++        ? applyReleaseTestPreference(templateContent, enableReleaseTests)
++        : templateContent;
+ 
+-  // Copy .vscode config files
+-  for (const [src, destName] of Object.entries(configVscodeMap)) {
+-    try {
+-      const targetFile = path.join(targetPath, destName);
+-      if (!approvedDests.has(targetFile)) continue;
+-      const content = await copyFromLocal(src);
+-      const targetDir = path.dirname(targetFile);
+-      if (!(await isValidPath(targetDir))) {
+-        await mkdir(targetDir, { recursive: true });
+-      }
+-      await writeFile(targetFile, content, 'utf8');
+-      console.log(`   ✅ ${destName}`);
+-    } catch (error) {
+-      console.error(`   ❌ Failed to inject ${destName}: ${error}`);
+-    }
+-  }
+-
+-  console.log(`\n📥 Copying GitHub workflows from local files...`);
+-  for (const workflowFile of workflowFiles) {
+-    try {
+-      const content = await copyFromLocal(workflowFile);
+-      const relativePath = workflowFile.replace('templates/', '');
+-      const targetFile = path.join(targetPath, relativePath);
+-      if (!approvedDests.has(targetFile)) continue;
+-      const targetDir = path.dirname(targetFile);
+-      if (!(await isValidPath(targetDir))) {
+-        await mkdir(targetDir, { recursive: true });
+-      }
+-      await writeFile(targetFile, content, 'utf8');
+-      console.log(`   ✅ ${relativePath}`);
++      await writeFile(entry.dest, contentToWrite, 'utf8');
++      console.log(`   ✅ ${relDest}`);
+     } catch (error) {
+-      console.error(`   ❌ Failed to inject ${workflowFile}: ${error}`);
++      console.error(`   ❌ Failed to inject ${relDest}: ${error}`);
+     }
+   }
+ }
+@@ -658,9 +703,10 @@ export async function updatePackageJson(targetPath: string): Promise<void> {
+     if (!packageJson.engines) packageJson.engines = {};
+     packageJson.engines.npm = templatePkg.engines.npm;
+     packageJson.engines.yarn = templatePkg.engines.yarn;
++    packageJson.engines.node = templatePkg.engines.node;
+     packageJson.type = templatePkg.type;
+ 
+-    await writeFile(packageJsonPath, JSON.stringify(packageJson, null, 2), 'utf8');
++    await writeFile(packageJsonPath, JSON.stringify(packageJson, null, 2) + '\n', 'utf8');
+     console.log(
+       `   ✅ Updated package.json (${addedDeps} new, ${updatedDeps} updated dependencies)`
+     );
+@@ -701,7 +747,7 @@ export async function createInjectionInfo(targetPath: string): Promise<void> {
+     injectorName: 'obsidian-plugin-config'
+   };
+   const infoPath = path.join(targetPath, '.injection-info.json');
+-  await writeFile(infoPath, JSON.stringify(injectionInfo, null, 2));
++  await writeFile(infoPath, JSON.stringify(injectionInfo, null, 2) + '\n', 'utf8');
+   console.log(`   ✅ Created injection info file (.injection-info.json)`);
+ }
+ 
+@@ -828,10 +874,13 @@ export async function performInjection(
+ ): Promise<void> {
+   console.log(`\n🚀 Starting injection process...`);
+   try {
+-    const approvedDests = await diffAndPromptFiles(targetPath, autoConfirm);
++    const { approved: approvedDests, enableReleaseTests } = await diffAndPromptFiles(
++      targetPath,
++      autoConfirm
++    );
+     await cleanNpmArtifactsIfNeeded(targetPath);
+     await ensureTsxInstalled(targetPath);
+-    await injectScripts(targetPath, approvedDests);
++    await injectScripts(targetPath, approvedDests, enableReleaseTests);
+ 
+     console.log(`\n📦 Updating package.json...`);
+     await updatePackageJson(targetPath);
+diff --git a/scripts/update-version-config.ts b/scripts/update-version-config.ts
+index 9fb651d..400574e 100644
+--- a/scripts/update-version-config.ts
++++ b/scripts/update-version-config.ts
+@@ -69,7 +69,7 @@ async function updateJsonFile(
+   try {
+     const content = JSON.parse(await readFile(filename, 'utf8'));
+     updateFn(content);
+-    await writeFile(filename, JSON.stringify(content, null, '  '));
++    await writeFile(filename, JSON.stringify(content, null, '  ') + '\n');
+   } catch (error) {
+     console.error(
+       `Error updating ${filename}:`,
+diff --git a/scripts/utils.ts b/scripts/utils.ts
+index 2af747c..db406fd 100644
+--- a/scripts/utils.ts
++++ b/scripts/utils.ts
+@@ -160,14 +160,17 @@ export async function ensureGitSync(): Promise<void> {
+     const status = gitOutput('git status --porcelain -b');
+ 
+     if (status.includes('behind')) {
+-      console.log('📥 Branch behind remote. Pulling changes...');
+-      gitExec('git pull');
+-      console.log('✅ Successfully pulled remote changes');
++      console.log('📥 Branch behind remote. Fast-forwarding...');
++      gitExec('git pull --ff-only');
++      console.log('✅ Successfully synchronized with remote');
+     } else {
+       console.log('✅ Repository is synchronized with remote');
+     }
+   } catch (error: unknown) {
+-    console.error(`❌ Git sync failed: ${(error as Error).message}`);
++    console.error(
++      `❌ Git sync failed (fast-forward not possible): ${(error as Error).message}`
++    );
++    console.error("💡 Run 'git status' and sync your branch manually before retrying.");
+     throw error;
+   }
+ }
+diff --git a/templates/.gitattributes b/templates/.gitattributes
+index 52dec47..23d2e5c 100644
+--- a/templates/.gitattributes
++++ b/templates/.gitattributes
+@@ -2,3 +2,4 @@
+ * text=auto eol=lf
+ *.ts text eol=lf
+ *.json text eol=lf
++*.patch text eol=lf
+diff --git a/templates/.github/workflows/release.yml b/templates/.github/workflows/release.yml
+index a62c301..5e2ea73 100644
+--- a/templates/.github/workflows/release.yml
++++ b/templates/.github/workflows/release.yml
+@@ -28,7 +28,9 @@ jobs:
+       - name: Build
+         id: build
+         run: |
+-          yarn install
++          yarn install --frozen-lockfile
++          # Uncomment to run tests before releasing
++          # yarn test
+           yarn build
+ 
+       # Create the release on GitHub
+@@ -41,6 +43,7 @@ jobs:
+         with:
+           allowUpdates: true
+           generateReleaseNotes: true
++          # Keep false for plugins without styles.css; set true only if styles.css always exists
+           artifactErrorsFailBuild: false
+           makeLatest: true
+           artifacts: "manifest.json,main.js,styles.css"
+diff --git a/templates/.prettierignore b/templates/.prettierignore
+index 23b3061..0665dc6 100644
+--- a/templates/.prettierignore
++++ b/templates/.prettierignore
+@@ -4,3 +4,6 @@ main.js
+ 
+ # Dependencies
+ node_modules/
++
++# Obsidian
++data.json
+diff --git a/templates/.vscode/settings.json b/templates/.vscode/settings.json
+index d780bde..db678aa 100644
+--- a/templates/.vscode/settings.json
++++ b/templates/.vscode/settings.json
+@@ -3,6 +3,9 @@
+   "[typescript]": {
+     "editor.defaultFormatter": "esbenp.prettier-vscode"
+   },
++  "[json]": {
++    "editor.defaultFormatter": "esbenp.prettier-vscode"
++  },
+   "[markdown]": {
+     "editor.defaultFormatter": "yzhang.markdown-all-in-one"
+   },
+diff --git a/templates/env.template b/templates/env.template
+index b871049..769f71e 100644
+--- a/templates/env.template
++++ b/templates/env.template
+@@ -1,13 +1,10 @@
+ # Environment variables for plugin development
+-#
+-# Vault paths
+-# TEST_VAULT: path to your test/development vault (used with yarn dev)
+-# REAL_VAULT: path to your production vault (used with yarn real)
++
++# Path to your test/development vault (used with yarn dev)
+ TEST_VAULT=/path/to/your/test/vault
++# Path to your production vault (used with yarn real)
+ REAL_VAULT=/path/to/your/real/vault
+-#
+-# Obsidian Local REST API (for automatic reload after yarn real)
+-# 1. Install the "Local REST API" plugin in Obsidian
+-# 2. Enable "Enable Non-encrypted (HTTP) Server" in plugin settings
+-# 3. Copy the API Key from plugin settings and paste it below
++# Optional: renamed config folder instead of .obsidian (ex: .obsidian-desktop)
++CONFIG_DIR=
++# Local REST API key for auto-reload after yarn real (enable HTTP server in plugin settings)
+ OBSIDIAN_REST_API_KEY=your_api_key_here
+diff --git a/templates/eslint.config.mts b/templates/eslint.config.mts
+index 7c1a876..08b7162 100644
+--- a/templates/eslint.config.mts
++++ b/templates/eslint.config.mts
+@@ -1,13 +1,13 @@
+ import * as typescriptEslintParser from "@typescript-eslint/parser";
+ import typescriptEslintPlugin from "@typescript-eslint/eslint-plugin";
+-import "eslint-import-resolver-typescript";
++import importPlugin from "eslint-plugin-import";
+ import type {
+   Linter
+ } from "eslint";
+ 
+ const configs: Linter.Config[] = [
+   {
+-    ignores: ["eslint.config.mts", "scripts/**"]
++    ignores: ["eslint.config.mts", "scripts/**", "tests/**"]
+   },
+   {
+     files: ["**/*.ts"],
+@@ -25,7 +25,16 @@ const configs: Linter.Config[] = [
+       }
+     },
+     plugins: {
+-      "@typescript-eslint": typescriptEslintPlugin as any // Type assertion to bypass type checking
++      "@typescript-eslint": typescriptEslintPlugin as any, // Type assertion to bypass type checking
++      "import": importPlugin as any
++    },
++    settings: {
++      "import/resolver": {
++        typescript: {
++          alwaysTryTypes: true,
++          project: "./tsconfig.json"
++        }
++      }
+     },
+     rules: {
+       // Base rules
+@@ -43,6 +52,12 @@ const configs: Linter.Config[] = [
+       "@typescript-eslint/no-explicit-any": "warn",
+       "@typescript-eslint/consistent-type-imports": ["warn", { "prefer": "type-imports" }],
+ 
++      // Import rules
++      "import/no-duplicates": "error",
++      "import/no-self-import": "error",
++      "import/no-cycle": "warn",
++      "import/newline-after-import": "warn",
++
+       // Disable overly strict rules
+       "@typescript-eslint/no-unsafe-assignment": "off",
+       "@typescript-eslint/no-unsafe-call": "off",
+diff --git a/templates/gitignore.template b/templates/gitignore.template
+index cffba35..df9e17b 100644
+--- a/templates/gitignore.template
++++ b/templates/gitignore.template
+@@ -16,6 +16,10 @@ main.js
+ # Exclude sourcemaps
+ *.map
+ 
++# Environment files
++.env
++.env.local
++
+ # obsidian
+ data.json
+ 
+@@ -29,6 +33,7 @@ main.css
+ .vscode/*
+ !.vscode/settings.json
+ !.vscode/tasks.json
++!.vscode/extensions.json
+ 
+ # Keep injection info for traceability
+ # .injection-info.json should be committed to track injection version
+diff --git a/templates/package.json.template b/templates/package.json.template
+index ed34f04..8deb77a 100644
+--- a/templates/package.json.template
++++ b/templates/package.json.template
+@@ -3,7 +3,7 @@
+   "engines": {
+     "npm": "please-use-yarn",
+     "yarn": ">=1.22.0",
+-    "node": ">=16.0.0"
++    "node": ">=22.0.0"
+   },
+   "scripts": {
+     "start": "yarn install && yarn dev",
+@@ -20,6 +20,7 @@
+     "h": "tsx scripts/help.ts",
+     "lint": "eslint . --ext .ts",
+     "lint:fix": "eslint . --ext .ts --fix",
++    "test": "tsx --test \"tests/**/*.test.ts\"",
+     "prettier": "prettier --check '**/*.{ts,json}'",
+     "prettier:fix": "prettier --write '**/*.{ts,json}'"
+   },
+@@ -34,6 +35,7 @@
+     "esbuild": "latest",
+     "eslint": "latest",
+     "eslint-import-resolver-typescript": "latest",
++    "eslint-plugin-import": "^2.32.0",
+     "jiti": "latest",
+     "obsidian": "*",
+     "obsidian-typings": "latest",
+diff --git a/templates/scripts/acp.ts b/templates/scripts/acp.ts
+index 2f248f9..e8f15f2 100644
+--- a/templates/scripts/acp.ts
++++ b/templates/scripts/acp.ts
+@@ -11,6 +11,9 @@ const rl = createReadlineInterface();
+ 
+ async function main(): Promise<void> {
+   try {
++    // Sync before building or committing so we never commit on top of an outdated branch
++    await ensureGitSync();
++
+     if (process.argv.includes('-b')) {
+       console.log('Building...');
+       gitExec('yarn build');
+@@ -32,9 +35,6 @@ async function main(): Promise<void> {
+     // get current branch name
+     const currentBranch = gitOutput('git rev-parse --abbrev-ref HEAD');
+ 
+-    // Ensure Git is synchronized before pushing
+-    await ensureGitSync();
+-
+     try {
+       gitExec(`git push origin ${currentBranch}`);
+       console.log('Commit and push successful.');
+diff --git a/templates/scripts/constants.ts b/templates/scripts/constants.ts
+index 47c28c0..cf2dc71 100644
+--- a/templates/scripts/constants.ts
++++ b/templates/scripts/constants.ts
+@@ -3,6 +3,7 @@ import builtins from 'builtin-modules';
+ export const EXTERNAL_DEPS = [
+   'obsidian',
+   'electron',
++  '@electron/remote',
+   '@codemirror/autocomplete',
+   '@codemirror/collab',
+   '@codemirror/commands',
+diff --git a/templates/scripts/esbuild.config.ts b/templates/scripts/esbuild.config.ts
+index 4fd5b0c..4fdfaa5 100644
+--- a/templates/scripts/esbuild.config.ts
++++ b/templates/scripts/esbuild.config.ts
+@@ -70,7 +70,8 @@ async function createBuildContext(
+     {
+       name: 'copy-to-plugins-folder',
+       setup: (build: esbuild.PluginBuild): void => {
+-        build.onEnd(async () => {
++        build.onEnd(async (result) => {
++          if (result.errors.length > 0) return;
+           // if real or build
+           if (isProd) {
+             if (process.argv.includes('-r') || process.argv.includes('real')) {
+diff --git a/templates/scripts/release.ts b/templates/scripts/release.ts
+index 4126ce7..58920e3 100644
+--- a/templates/scripts/release.ts
++++ b/templates/scripts/release.ts
+@@ -1,4 +1,4 @@
+-import { writeFile, stat } from 'fs/promises';
++import { readFile, writeFile, stat } from 'fs/promises';
+ import dedent from 'dedent';
+ import { join } from 'path';
+ import {
+@@ -58,7 +58,16 @@ async function handleExistingTag(tag: string): Promise<boolean> {
+ }
+ 
+ async function createTag(): Promise<void> {
+-  const currentVersion = process.env.npm_package_version;
++  // Sync before reading version, committing, or tagging to avoid merge conflicts
++  try {
++    await ensureGitSync();
++  } catch {
++    rl.close();
++    return;
++  }
++
++  const pkg = JSON.parse(await readFile('package.json', 'utf8'));
++  const currentVersion = pkg.version || process.env.npm_package_version;
+   const tag = `${currentVersion}`;
+ 
+   await checkOrCreateFile(body);
+@@ -91,10 +100,6 @@ async function doNextSteps(message: string, tag: string): Promise<void> {
+     const status = gitOutput('git status --porcelain');
+     if (status) {
+       gitExec('git commit -m "update tag description"');
+-
+-      // Ensure Git is synchronized before pushing
+-      await ensureGitSync();
+-
+       gitExec('git push');
+     }
+   } catch (error: unknown) {
+@@ -108,8 +113,6 @@ async function doNextSteps(message: string, tag: string): Promise<void> {
+     console.log('Fixed');
+     gitExec(`git tag -a ${tag} ${tagMessage}`);
+   }
+-  // Ensure Git is synchronized before pushing tag
+-  await ensureGitSync();
+ 
+   gitExec(`git push origin ${tag}`);
+   console.log(`Release ${tag} pushed to repo.`);
+diff --git a/templates/scripts/update-version.ts b/templates/scripts/update-version.ts
+index b5569fe..422f3cf 100644
+--- a/templates/scripts/update-version.ts
++++ b/templates/scripts/update-version.ts
+@@ -68,7 +68,7 @@ async function updateJsonFile(
+   try {
+     const content = JSON.parse(await readFile(filename, 'utf8'));
+     updateFn(content);
+-    await writeFile(filename, JSON.stringify(content, null, '  '));
++    await writeFile(filename, JSON.stringify(content, null, '  ') + '\n');
+   } catch (error) {
+     console.error(
+       `Error updating ${filename}:`,
+@@ -100,7 +100,12 @@ async function updateManifestVersions(targetVersion: string): Promise<void> {
+ 
+ async function updateVersion(): Promise<void> {
+   try {
+-    const currentVersion = process.env.npm_package_version || '1.0.0';
++    // Sync with remote BEFORE reading or modifying any files so we never
++    // bump version on top of an outdated branch and trigger a merge conflict.
++    await ensureGitSync();
++
++    const pkg = JSON.parse(await readFile('package.json', 'utf8'));
++    const currentVersion = pkg.version || process.env.npm_package_version || '1.0.0';
+     const targetVersion = await getTargetVersion(currentVersion);
+ 
+     if (!targetVersion) {
+@@ -127,9 +132,6 @@ async function updateVersion(): Promise<void> {
+     }
+ 
+     try {
+-      // Ensure Git is synchronized before pushing
+-      await ensureGitSync();
+-
+       gitExec('git push');
+       console.log(`Version successfully updated to ${targetVersion} and pushed.`);
+     } catch (pushError) {
+diff --git a/templates/scripts/utils.ts b/templates/scripts/utils.ts
+index 1521dc6..ad666bf 100644
+--- a/templates/scripts/utils.ts
++++ b/templates/scripts/utils.ts
+@@ -169,16 +169,17 @@ export async function ensureGitSync(): Promise<void> {
+     const status = gitOutput('git status --porcelain -b');
+ 
+     if (status.includes('behind')) {
+-      console.log('📥 Branch behind remote. Pulling changes...');
+-      gitExec('git pull');
+-      console.log('✅ Successfully pulled remote changes');
++      console.log('📥 Branch behind remote. Fast-forwarding...');
++      gitExec('git pull --ff-only');
++      console.log('✅ Successfully synchronized with remote');
+     } else {
+       console.log('✅ Repository is synchronized with remote');
+     }
+   } catch (error: unknown) {
+     console.error(
+-      `❌ Git sync failed: ${error instanceof Error ? error.message : String(error)}`
++      `❌ Git sync failed (fast-forward not possible): ${error instanceof Error ? error.message : String(error)}`
+     );
++    console.error("💡 Run 'git status' and sync your branch manually before retrying.");
+     throw error;
+   }
+ }
+@@ -201,27 +202,34 @@ export async function renameMainCss(outdir: string): Promise<void> {
+   }
+ }
+ 
++/** Returns the vault config folder name (`.obsidian` unless `CONFIG_DIR` is set in `.env`). */
++export function getConfigDir(): string {
++  return process.env.CONFIG_DIR?.trim() || '.obsidian';
++}
++
+ /** Returns true if the current path is inside an Obsidian plugins folder */
+ export function isInPluginsFolder(currentPath: string): boolean {
+-  return currentPath.includes(path.join('.obsidian', 'plugins'));
++  return currentPath.includes(path.join(getConfigDir(), 'plugins'));
+ }
+ 
+ /** Validates that a path points to an Obsidian vault with a plugins directory */
+ export async function validateVaultPath(vaultPath: string): Promise<boolean> {
+   // Normalize path to handle both forward and backward slashes
+   const normalizedPath = path.normalize(vaultPath);
++  const configDir = getConfigDir();
+   return (
+-    (await isValidPath(path.join(normalizedPath, '.obsidian'))) &&
+-    (await isValidPath(path.join(normalizedPath, '.obsidian', 'plugins')))
++    (await isValidPath(path.join(normalizedPath, configDir))) &&
++    (await isValidPath(path.join(normalizedPath, configDir, 'plugins')))
+   );
+ }
+ 
+ /** Resolves the full plugin install path from a vault path */
+ export function getVaultPath(vaultPath: string, pluginId: string): string {
+-  const pluginsPath = path.join('.obsidian', 'plugins');
++  const configDir = getConfigDir();
++  const pluginsPath = path.join(configDir, 'plugins');
+   return vaultPath.includes(pluginsPath)
+     ? path.join(vaultPath, pluginId)
+-    : path.join(vaultPath, '.obsidian', 'plugins', pluginId);
++    : path.join(vaultPath, configDir, 'plugins', pluginId);
+ }
+ 
+ /** Updates or adds an env key in the .env file */
+@@ -278,17 +286,14 @@ export async function ensureEnvFile(envPath: string): Promise<void> {
+   const template =
+     [
+       '# Environment variables for plugin development',
+-      '#',
+-      '# Vault paths',
+-      '# TEST_VAULT: path to your test/development vault (used with yarn dev)',
+-      '# REAL_VAULT: path to your production vault (used with yarn real)',
++      '',
++      '# Path to your test/development vault (used with yarn dev)',
+       'TEST_VAULT=/path/to/your/test/vault',
++      '# Path to your production vault (used with yarn real)',
+       'REAL_VAULT=/path/to/your/real/vault',
+-      '#',
+-      '# Obsidian Local REST API (for automatic reload after yarn real)',
+-      '# 1. Install the "Local REST API" plugin in Obsidian',
+-      '# 2. Enable "Enable Non-encrypted (HTTP) Server" in plugin settings',
+-      '# 3. Copy the API Key from plugin settings and paste it below',
++      '# Optional: renamed config folder instead of .obsidian (ex: .obsidian-desktop)',
++      'CONFIG_DIR=',
++      '# Local REST API key for auto-reload after yarn real (enable HTTP server in plugin settings)',
+       'OBSIDIAN_REST_API_KEY=your_api_key_here'
+     ].join('\n') + '\n';
+   await writeFile(envPath, template);
+diff --git a/templates/tests/README.md b/templates/tests/README.md
+new file mode 100644
+index 0000000..e0e51ea
+--- /dev/null
++++ b/templates/tests/README.md
+@@ -0,0 +1,5 @@
++# Tests
++
++Put offline unit tests here as `*.test.ts` files using `node:test` and `node:assert/strict`.
++Run them all with `yarn test`.
++Keep network checks (e.g. fetching external APIs) outside `tests/`, in `scripts/`.
+diff --git a/templates/tsconfig.json.template b/templates/tsconfig.json.template
+index 41540d6..e3d0994 100644
+--- a/templates/tsconfig.json.template
++++ b/templates/tsconfig.json.template
+@@ -14,6 +14,7 @@
+     "inlineSources": true,
+     "allowJs": true,
+     "noImplicitAny": true,
++    "noImplicitThis": true,
+     "importHelpers": true,
+     "isolatedModules": true,
+     "allowImportingTsExtensions": true,

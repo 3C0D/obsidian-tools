@@ -1,0 +1,682 @@
+diff --git a/.gitattributes b/.gitattributes
+index 52dec47..23d2e5c 100644
+--- a/.gitattributes
++++ b/.gitattributes
+@@ -2,3 +2,4 @@
+ * text=auto eol=lf
+ *.ts text eol=lf
+ *.json text eol=lf
++*.patch text eol=lf
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 35fb797..4d7e5a7 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -41,53 +41,5 @@ jobs:
+       - name: Lint
+         run: yarn lint
+ 
+-      - name: Test - plugin batch operations
+-        run: yarn test:plugin-batch
+-
+-      - name: Test - release ZIP
+-        run: yarn test:plugin-zip
+-
+-      - name: Test - development plugin protection
+-        run: yarn test:dev-plugin
+-
+-      - name: Test - community catalog
+-        run: yarn test:catalog
+-
+-      - name: Test - GitHub README rendering
+-        run: yarn test:readme
+-
+-      - name: Test - source vault import and chooser
+-        run: yarn test:vault-import
+-
+-      - name: Test - settings normalization and backup
+-        run: yarn test:settings
+-
+-      - name: Test - secondary modal lifecycle
+-        run: yarn test:modal-lifecycle
+-
+-      - name: Test - notes
+-        run: yarn test:notes
+-
+-      - name: Test - startup
+-        run: yarn test:startup
+-
+-      - name: Test - platform
+-        run: yarn test:platform
+-
+-      - name: Test - mobile-load
+-        run: yarn test:mobile-load
+-
+-      - name: Test - mobile-actions
+-        run: yarn test:mobile-actions
+-
+-      - name: Test - desktop-filter
+-        run: yarn test:desktop-filter
+-
+-      - name: Test - repository-history
+-        run: yarn test:repository-history
+-
+-      - name: Test - group-menus
+-        run: yarn test:group-menus
+-
+-      - name: Test - action-errors
+-        run: yarn test:action-errors
++      - name: Test
++        run: yarn test
+diff --git a/docs/TESTS.md b/docs/TESTS.md
+index 730ed6e..e3b153a 100644
+--- a/docs/TESTS.md
++++ b/docs/TESTS.md
+@@ -1,37 +1,22 @@
+ # Tests — Quick Plugin Switcher
+ 
+-Les dix-huit scripts de `scripts/` dont le nom commence par `test-` ou `check-` (17 suites `test:*` plus la vérification réseau `check:plugin-ids`) servent à vérifier le plugin sans ouvrir Obsidian. Chacun dure quelques secondes.
++Les dix-sept suites de tests hors-ligne de `tests/*.test.ts` (plus la vérification réseau `scripts/check-community-plugin-ids.ts`) servent à vérifier le plugin sans ouvrir Obsidian.
+ 
+ ## Lancer les tests
+ 
+-Dans le dossier du dépôt, une commande à la fois :
++Dans le dossier du dépôt :
+ 
+ ```
+-yarn test:plugin-batch
+-yarn test:plugin-zip
+-yarn test:dev-plugin
+-yarn test:catalog
+-yarn test:readme
+-yarn test:vault-import
+-yarn test:settings
+-yarn test:modal-lifecycle
+-yarn test:notes
+-yarn test:startup
+-yarn test:platform
+-yarn test:mobile-load
+-yarn test:mobile-actions
+-yarn test:desktop-filter
+-yarn test:repository-history
+-yarn test:group-menus
+-yarn test:action-errors
+-yarn check:plugin-ids
++yarn test                                  # lance les 17 suites tests/*.test.ts
++npx tsx --test tests/<nom>.test.ts         # lance une seule suite
++yarn check:plugin-ids                      # vérification réseau (hors yarn test)
+ ```
+ 
+-À chaque pull request, GitHub Actions exécute aussi `yarn build`, `yarn lint` et les 17 suites `test:*` (`.github/workflows/ci.yml`). `yarn check:plugin-ids` en est exclu : il a besoin du réseau.
++À chaque pull request, GitHub Actions exécute `yarn build`, `yarn lint` et `yarn test` (`.github/workflows/ci.yml`). `yarn check:plugin-ids` en est exclu : il a besoin du réseau.
+ 
+ ## Ce que teste chaque script
+ 
+-### `test-plugin-batch.ts` — `yarn test:plugin-batch`
++### `tests/plugin-batch.test.ts`
+ 
+ Les actions par lot : « tout activer », « tout désactiver », les groupes.
+ 
+@@ -41,7 +26,7 @@ Les actions par lot : « tout activer », « tout désactiver », les groupes.
+ 
+ Fin normale : `Plugin batch tests passed.`
+ 
+-### `test-plugin-zip.ts` — `yarn test:plugin-zip`
++### `tests/plugin-zip.test.ts`
+ 
+ L'installation d'un plugin depuis un ZIP.
+ 
+@@ -51,7 +36,7 @@ L'installation d'un plugin depuis un ZIP.
+ 
+ Fin normale : `Release ZIP tests passed.`
+ 
+-### `test-dev-plugin.ts` — `yarn test:dev-plugin`
++### `tests/dev-plugin.test.ts`
+ 
+ La protection de vos plugins de développement (dossiers contenant `.git`, `package.json` ou `node_modules`).
+ 
+@@ -81,7 +66,7 @@ Le harnais simule séparément l'état chargé et l'état sauvegardé. Il ne peu
+ 
+ Si l'état temporaire de A est écrit dans ce fichier à l'étape 2 ou persiste au redémarrage, le comportement doit être signalé ; le test simulé ne permet pas de le détecter.
+ 
+-### `test-community-catalog.ts` — `yarn test:catalog`
++### `tests/community-catalog.test.ts`
+ 
+ Le cache du catalogue communautaire (`community-catalog.json`).
+ 
+@@ -94,7 +79,7 @@ Il affiche une ligne `✓` par test.
+ 
+ Fin normale : `21 passed, 0 failed`
+ 
+-### `test-readme.ts` — `yarn test:readme`
++### `tests/readme.test.ts`
+ 
+ La préparation des liens et images des README GitHub avant leur rendu dans Obsidian.
+ 
+@@ -131,19 +116,19 @@ Fin normale : `Validated <nombre> official community plugin IDs.`
+ 
+ ## Notes personnelles — étape 1
+ 
+-`yarn test:notes` : onze scénarios sur la classe réelle de l’éditeur et le callback de stockage, avec dépendances Obsidian simulées. Vérifie le refus sans écriture des H1 (y compris indentation, tabulation et CRLF), la correction du même brouillon, les H2/H3, les tags, la suppression volontaire par texte vide et l’annulation sans écriture.
++`tests/notes.test.ts` : onze scénarios sur la classe réelle de l’éditeur et le callback de stockage, avec dépendances Obsidian simulées. Vérifie le refus sans écriture des H1 (y compris indentation, tabulation et CRLF), la correction du même brouillon, les H2/H3, les tags, la suppression volontaire par texte vide et l’annulation sans écriture.
+ 
+ À vérifier dans Obsidian : saisir un H1 dans une note existante puis quitter le champ ; vérifier que le texte reste corrigeable et que le fichier n’a pas changé. Remplacer par un H2 puis sauvegarder. Les autres défauts de découpage des sections et de modifications concurrentes ne sont pas corrigés par cette étape.
+ 
+ ## Notes personnelles — étape 2
+ 
+-`yarn test:notes` comprend aussi dix scénarios sur le stockage : titres préfixes (Git/GitHub), corps identiques, section vide intermédiaire, suppression ciblée, noms contenant des caractères regex, CRLF, absence de ligne vide après le titre, absence de saut final et exemples avec clôtures backticks/tildes. Le total est de 21 scénarios. Aucun changement de format ni migration ; les sauvegardes concurrentes restent hors périmètre.
++`tests/notes.test.ts` comprend aussi dix scénarios sur le stockage : titres préfixes (Git/GitHub), corps identiques, section vide intermédiaire, suppression ciblée, noms contenant des caractères regex, CRLF, absence de ligne vide après le titre, absence de saut final et exemples avec clôtures backticks/tildes. Le total est de 21 scénarios. Aucun changement de format ni migration ; les sauvegardes concurrentes restent hors périmètre.
+ 
+ ## Notes personnelles — étape 3 : éditeur explicite
+ 
+ L'éditeur utilise maintenant **Save** et **Cancel** ; la perte de focus ne fait rien. La croix/Échap ferment sans sauvegarder. Save refuse les H1 avec une notice sans fermer la fenêtre. Une erreur d'enregistrement garde le brouillon et permet une nouvelle tentative ; les clics Save simultanés sont ignorés pendant l'écriture.
+ 
+-`yarn test:notes` : 25 scénarios au total (15 éditeur/annulation, 10 stockage ciblé). Les mocks ne valident pas le rendu CSS ni le comportement réel de la croix/Échap d'Obsidian.
++`tests/notes.test.ts` : 25 scénarios au total (15 éditeur/annulation, 10 stockage ciblé). Les mocks ne valident pas le rendu CSS ni le comportement réel de la croix/Échap d'Obsidian.
+ 
+ À vérifier dans Obsidian : largeur étroite, petit écran et clavier mobile ; zone de texte sans débordement horizontal, boutons accessibles, clic hors du texte sans sauvegarde, Cancel/croix/Échap sans modification, Save valide et ferme, H1 refusé avec texte conservé, H2 accepté. Effacer le texte puis Save supprime la note comme auparavant.
+ 
+@@ -151,37 +136,37 @@ L'éditeur utilise maintenant **Save** et **Cancel** ; la perte de focus ne fait
+ 
+ Le bouton **Delete note** est maintenant la seule action de suppression. **Save** avec un texte vide conserve le titre du plugin, y compris pour une fiche vide. La courte indication en haut précise que le document Markdown est éditable et accepte les titres à partir du niveau 2. Ces règles remplacent les instructions précédentes sur l'effacement du texte.
+ 
+-`yarn test:notes` : 28 scénarios. Vérifier dans Obsidian le placement de Delete note à droite de l'indication (retour à la ligne sur écran étroit), la conservation d'une fiche vide avec Save, et sa suppression uniquement avec Delete note.
++`tests/notes.test.ts` : 28 scénarios. Vérifier dans Obsidian le placement de Delete note à droite de l'indication (retour à la ligne sur écran étroit), la conservation d'une fiche vide avec Save, et sa suppression uniquement avec Delete note.
+ 
+ ### Étape 5 — suppression depuis le menu contextuel
+ 
+-Une entrée directe **Delete note** apparaît sous **Plugin notes**, désactivée si `hasNote` est faux. Elle retire seulement la section exacte du plugin et actualise son indicateur sans ouvrir l'éditeur. Une section absente n'est pas créée. `yarn test:notes` couvre trois cas supplémentaires : corps identiques dans deux sections, nouvelle suppression d'une section absente et suppression d'une section vide (31 scénarios au total). À vérifier dans Obsidian : placement et état grisé de l'entrée sur desktop/mobile, puis disparition de l'indicateur après suppression. La fiabilité de `hasNote` après édition externe reste un sujet séparé.
++Une entrée directe **Delete note** apparaît sous **Plugin notes**, désactivée si `hasNote` est faux. Elle retire seulement la section exacte du plugin et actualise son indicateur sans ouvrir l'éditeur. Une section absente n'est pas créée. `tests/notes.test.ts` couvre trois cas supplémentaires : corps identiques dans deux sections, nouvelle suppression d'une section absente et suppression d'une section vide (31 scénarios au total). À vérifier dans Obsidian : placement et état grisé de l'entrée sur desktop/mobile, puis disparition de l'indicateur après suppression. La fiabilité de `hasNote` après édition externe reste un sujet séparé.
+ 
+ ## Isolation des erreurs au démarrage
+ 
+-`yarn test:startup` : dix scénarios sur les méthodes réelles extraites de `main.ts`, avec un gestionnaire de plugins simulé. Échecs de désactivation, activation immédiate, inscription d'une commande et activation différée ; poursuite des plugins suivants, délais conservés, état désiré inchangé, gardes disabled/mismatch/already-loaded, arrêt avant traitement si QPS se décharge, et préchargement du catalogue après une erreur isolée.
++`tests/startup.test.ts` : dix scénarios sur les méthodes réelles extraites de `main.ts`, avec un gestionnaire de plugins simulé. Échecs de désactivation, activation immédiate, inscription d'une commande et activation différée ; poursuite des plugins suivants, délais conservés, état désiré inchangé, gardes disabled/mismatch/already-loaded, arrêt avant traitement si QPS se décharge, et préchargement du catalogue après une erreur isolée.
+ 
+ Dans Obsidian : vérifier les délais sur plusieurs plugins ; en environnement de test, provoquer une erreur sur l'un d'eux et vérifier que les suivants restent traités. Les échecs de préparation produisent un bilan unique, les échecs d'activation différée une notice au moment de l'échec. Ce correctif n'isole pas les erreurs des étapes précédentes de l'initialisation (`updateInstalledPlugins`, wrappers, synchronisation), ni celles de l'installation par lot.
+ 
+ ## Plateformes / configuration partagée
+ 
+-Voir [PLATFORM_SYNC.md](PLATFORM_SYNC.md) pour le contrat fonctionnel, la réalisation, les limites et la matrice manuelle. `yarn test:platform` couvre 32 combinaisons sur les méthodes réelles et la politique commune, avec gestionnaire Obsidian simulé. Ne pas confondre ces tests avec une validation de synchronisation réelle ou un essai mobile physique.
++Voir [PLATFORM_SYNC.md](PLATFORM_SYNC.md) pour le contrat fonctionnel, la réalisation, les limites et la matrice manuelle. `tests/platform.test.ts` couvre 32 combinaisons sur les méthodes réelles et la politique commune, avec gestionnaire Obsidian simulé. Ne pas confondre ces tests avec une validation de synchronisation réelle ou un essai mobile physique.
+ 
+ ## Chargement initial sans Node.js
+ 
+-`yarn test:mobile-load` vérifie le bundle complet dans un contexte simulé mobile, sans packages Node disponibles. Régression ciblée : import de `module.createRequire` via l'entrée Node de fflate. Il ne démarre pas le cycle de vie Obsidian. Réexécuter l'émulation mobile dans Obsidian après déploiement pour confirmer le chargement réel.
++`tests/mobile-load.test.ts` vérifie le bundle complet dans un contexte simulé mobile, sans packages Node disponibles. Régression ciblée : import de `module.createRequire` via l'entrée Node de fflate. Il ne démarre pas le cycle de vie Obsidian. Réexécuter l'émulation mobile dans Obsidian après déploiement pour confirmer le chargement réel.
+ 
+ ## Boutons mobile : menus et notes
+ 
+-`yarn test:mobile-actions` vérifie le routage des clics à partir de leur cible, l'absence de timer tactile pour les contrôles natifs et l'inscription/retrait du listener click hors des branches desktop. Voir PLATFORM_SYNC.md pour les vérifications manuelles nécessaires. Ces mocks ne reproduisent pas la séquence d'événements complète d'un écran tactile.
++`tests/mobile-actions.test.ts` vérifie le routage des clics à partir de leur cible, l'absence de timer tactile pour les contrôles natifs et l'inscription/retrait du listener click hors des branches desktop. Voir PLATFORM_SYNC.md pour les vérifications manuelles nécessaires. Ces mocks ne reproduisent pas la séquence d'événements complète d'un écran tactile.
+ 
+ ## Filtres de compatibilité native desktop
+ 
+-`yarn test:desktop-filter` : sept scénarios sur le vrai `modeSort`. Desktop only sélectionne strictement `isDesktopOnly === true` ; Not desktop only inclut false/absent. La cible QPS Desktop/Mobile n'intervient pas. Les filtres s'appliquent aux résultats de recherche existants et conservent le tri alphabétique sans modifier la liste d'entrée. Les règles existantes de masquage des cartes restent appliquées ensuite ; sur mobile, les plugins nativement desktop-only restent invisibles, même avec ce filtre. Vérifier les deux nouvelles options dans le sélecteur de la fenêtre installée.
++`tests/desktop-filter.test.ts` : sept scénarios sur le vrai `modeSort`. Desktop only sélectionne strictement `isDesktopOnly === true` ; Not desktop only inclut false/absent. La cible QPS Desktop/Mobile n'intervient pas. Les filtres s'appliquent aux résultats de recherche existants et conservent le tri alphabétique sans modifier la liste d'entrée. Les règles existantes de masquage des cartes restent appliquées ensuite ; sur mobile, les plugins nativement desktop-only restent invisibles, même avec ce filtre. Vérifier les deux nouvelles options dans le sélecteur de la fenêtre installée.
+ 
+ ## Historique des dépôts GitHub
+ 
+-`yarn test:repository-history` vérifie normalisation des données sauvegardées, déduplication insensible à la casse, limite de 50 dépôts, recherche par mots/nom/identifiant, et le vrai formulaire avec dépendances Obsidian simulées : sélection depuis les trois champs, URL remplissant owner/repository, saisie séparée retirant la priorité de l'ancienne URL, absence de mémorisation à la simple saisie, ajout après succès, effacement et fermeture des suggesteurs. Les chemins d'installation existants restent couverts par `test:dev-plugin`.
++`tests/repository-history.test.ts` vérifie normalisation des données sauvegardées, déduplication insensible à la casse, limite de 50 dépôts, recherche par mots/nom/identifiant, et le vrai formulaire avec dépendances Obsidian simulées : sélection depuis les trois champs, URL remplissant owner/repository, saisie séparée retirant la priorité de l'ancienne URL, absence de mémorisation à la simple saisie, ajout après succès, effacement et fermeture des suggesteurs. Les chemins d'installation existants restent couverts par `tests/dev-plugin.test.ts`.
+ 
+ Les entrées sont ajoutées après installation réussie ou association réussie d'un plugin déjà installé, jamais après un échec de validation/installation. L'historique stocke uniquement dépôt canonique, nom du manifeste et identifiant, reste après désinstallation et utilise les réglages QPS (donc peut être synchronisé si ces réglages le sont). La sélection ne remplace jamais la validation réseau lors d'une nouvelle installation. Les anciens dépôts déjà enregistrés avant cette fonctionnalité ne sont pas rétroactivement importés.
+ 
+@@ -191,13 +176,13 @@ Les suggestions sont maintenant spécifiques au champ : URL = fiche complète et
+ 
+ ## Menus de groupes : isolation entre fenêtres
+ 
+-`yarn test:group-menus` couvre quatre parcours (installed/community × desktop/mobile) sur les fonctions réelles : noms et nombres de groupes différents, ajout au groupe communautaire supplémentaire, propagation de son état masqué uniquement à la fiche communautaire, entrée déjà membre grisée sur desktop/omise sur mobile, retrait depuis le bon groupe et absence d'effet sur la fiche de même identifiant dans l'autre fenêtre. Les menus sans appartenance sont vides et chaque action rafraîchit sa fenêtre.
++`tests/group-menus.test.ts` couvre quatre parcours (installed/community × desktop/mobile) sur les fonctions réelles : noms et nombres de groupes différents, ajout au groupe communautaire supplémentaire, propagation de son état masqué uniquement à la fiche communautaire, entrée déjà membre grisée sur desktop/omise sur mobile, retrait depuis le bon groupe et absence d'effet sur la fiche de même identifiant dans l'autre fenêtre. Les menus sans appartenance sont vides et chaque action rafraîchit sa fenêtre.
+ 
+ Correctif A5 : choisir Groups ou GroupsComm pour l'énumération des menus Add to group / Remove from group. Le callback utilisait déjà la bonne collection d'appartenances ; le défaut ne démontrait pas de contamination des données entre fenêtres. Le retrait lisait déjà le bon nom, mais pouvait manquer les groupes supplémentaires. Ce changement ne concerne pas Install plugins in group, la sélection du filtre de groupe ni le recalcul de visibilité après retrait.
+ 
+ ### Visibilité après retrait des groupes — A6
+ 
+-`yarn test:group-menus` couvre désormais huit parcours : quatre menus et quatre scénarios de visibilité (fenêtre installed/community × groupe initialement masqué/non masqué). Après vidage : tous les membres sans autre groupe masqué redeviennent visibles, les autres restent masqués, les fiches non membres et l'autre fenêtre sont inchangées. Le drapeau du groupe vidé est réinitialisé après traitement. Vérifie aussi retrait individuel avec/sans autre groupe masqué, puis retrait de toutes les appartenances.
++`tests/group-menus.test.ts` couvre désormais huit parcours : quatre menus et quatre scénarios de visibilité (fenêtre installed/community × groupe initialement masqué/non masqué). Après vidage : tous les membres sans autre groupe masqué redeviennent visibles, les autres restent masqués, les fiches non membres et l'autre fenêtre sont inchangées. Le drapeau du groupe vidé est réinitialisé après traitement. Vérifie aussi retrait individuel avec/sans autre groupe masqué, puis retrait de toutes les appartenances.
+ 
+ Le recalcul ne répare pas rétroactivement toutes les anciennes fiches orphelines ; il s'applique aux retraits effectués avec cette version. La réduction du nombre de groupes dans les réglages reste un chemin distinct, non modifié ici.
+ 
+@@ -205,7 +190,7 @@ Le recalcul ne répare pas rétroactivement toutes les anciennes fiches orphelin
+ 
+ Vérification manuelle : plugins sans groupe, avec un groupe et avec six groupes ; pastilles sur la seconde ligne du nom, bouton ⋮ dans sa propre colonne sans chevauchement. Tester largeur étroite, zoom et nom long ; vérifier que le clic menu fonctionne toujours et que la disposition desktop ne change pas. Pas de validation CSS automatisée pour cette étape.
+ 
+-Régression mobile corrigée : le libellé du plugin est un input readonly. Il ne doit pas être exclu du double-tap avec les vrais contrôles de saisie. `test:mobile-actions` vérifie maintenant deux touchstart sur ce libellé, l'annulation du timer simple tap, le routage réel vers l'éditeur de délai et l'exclusion persistante des boutons/champs éditables. Confirmer le double-tap dans Obsidian en émulation tactile ; un double-clic de souris seul en mode mobile n'émet pas nécessairement ces événements.
++Régression mobile corrigée : le libellé du plugin est un input readonly. Il ne doit pas être exclu du double-tap avec les vrais contrôles de saisie. `tests/mobile-actions.test.ts` vérifie maintenant deux touchstart sur ce libellé, l'annulation du timer simple tap, le routage réel vers l'éditeur de délai et l'exclusion persistante des boutons/champs éditables. Confirmer le double-tap dans Obsidian en émulation tactile ; un double-clic de souris seul en mode mobile n'émet pas nécessairement ces événements.
+ 
+ Les tests mobile-actions rendent aussi les branches réelles des légendes mobiles : instructions double-tap et ⋮, absence de souris/raccourcis clavier/appui long dans leur texte. Vérifier dans Obsidian le retour à la ligne, la lisibilité et les infobulles de groupes/switches ; le desktop conserve ses indications de souris et clavier.
+ 
+@@ -213,42 +198,42 @@ Le test mobile-actions couvre le bouton ⋮ des groupes : absent sur desktop, cl
+ 
+ ### Renommage d'un groupe et défilement
+ 
+-Quatre scénarios supplémentaires dans `test:group-menus` : fenêtres installed/community × nom inchangé/modifié. Sans modification, le span original remplace l'input sans sauvegarde ni reconstruction de liste ; sinon, `reOpenModal` est appelé avec conservation du scroll. Enter puis blur ne déclenche qu'un seul traitement. À vérifier dans Obsidian desktop/mobile avec une liste défilée : entrer puis quitter le renommage sans toucher au texte, puis renommer réellement. Le test vérifie le paramètre de conservation, pas le scroll natif du navigateur/clavier virtuel.
++Quatre scénarios supplémentaires dans `tests/group-menus.test.ts` : fenêtres installed/community × nom inchangé/modifié. Sans modification, le span original remplace l'input sans sauvegarde ni reconstruction de liste ; sinon, `reOpenModal` est appelé avec conservation du scroll. Enter puis blur ne déclenche qu'un seul traitement. À vérifier dans Obsidian desktop/mobile avec une liste défilée : entrer puis quitter le renommage sans toucher au texte, puis renommer réellement. Le test vérifie le paramètre de conservation, pas le scroll natif du navigateur/clavier virtuel.
+ 
+ ## Résultats fiables des actions — A7/A8
+ 
+-`yarn test:action-errors` : douze scénarios sur les vraies fonctions avec dépendances simulées. Commandes : activation/désactivation réussies, rejet asynchrone et opération résolue sans changement d'état ; aucune notice avant la fin, pas de succès trompeur, invocation concurrente ignorée, intention persistante inchangée (sémantique runtime-only conservée). Lots : poursuite après échec de manifeste, installation, activation ou activation sans chargement ; plugins déjà installés ignorés, mode installation seule, bilan distinct installation/activation et rafraîchissement final.
++`tests/plugin-action-errors.test.ts` : douze scénarios sur les vraies fonctions avec dépendances simulées. Commandes : activation/désactivation réussies, rejet asynchrone et opération résolue sans changement d'état ; aucune notice avant la fin, pas de succès trompeur, invocation concurrente ignorée, intention persistante inchangée (sémantique runtime-only conservée). Lots : poursuite après échec de manifeste, installation, activation ou activation sans chargement ; plugins déjà installés ignorés, mode installation seule, bilan distinct installation/activation et rafraîchissement final.
+ 
+ Les lots produisent désormais une notice récapitulative plutôt que des notices par plugin. Ces correctifs ne définissent pas de nouvelle politique de gestion des états temporaires/délais pour les commandes. Essai Obsidian conseillé : lot avec un plugin qui échoue à démarrer, puis commande de palette sur ce plugin.
+ 
+ 
+ ## Sélection indépendante des groupes — A11
+ 
+-`yarn test:group-menus` couvre désormais 24 scénarios, dont douze ajoutés pour A11 : valeur et callback du sélecteur dans chaque fenêtre, filtre communautaire effectif, vidage du groupe sélectionné, retrait du dernier membre, reconstruction avec sélection absente et réduction du nombre de groupes (sélection conservée ou supprimée). Les vérifications affirment que l'autre fenêtre garde sa sélection. Les fonctions réelles sont transpillées avec les composants Obsidian simulés ; cela ne constitue pas un essai DOM dans Obsidian.
++`tests/group-menus.test.ts` couvre désormais 24 scénarios, dont douze ajoutés pour A11 : valeur et callback du sélecteur dans chaque fenêtre, filtre communautaire effectif, vidage du groupe sélectionné, retrait du dernier membre, reconstruction avec sélection absente et réduction du nombre de groupes (sélection conservée ou supprimée). Les vérifications affirment que l'autre fenêtre garde sa sélection. Les fonctions réelles sont transpillées avec les composants Obsidian simulés ; cela ne constitue pas un essai DOM dans Obsidian.
+ 
+ 
+ ## Import d'un autre vault — A13
+ 
+-`yarn test:vault-import` : dix scénarios sur la vraie fonction, dialogues simulés et dossiers temporaires réels : deux vaults de même nom, configurations standard/personnalisée, exclusion du vault courant et d'un alias symbolique, annulation de chacun des deux dialogues, refus d'un dossier extérieur/inaccessible, suggestion issue de `configDir`, garde mobile. La sélection d'un dossier personnalisé reste possible même si `.obsidian` existe. Vérifier manuellement les dialogues natifs Electron (notamment affichage des dossiers cachés) et les chemins Windows.
++`tests/vault-import.test.ts` : dix scénarios sur la vraie fonction, dialogues simulés et dossiers temporaires réels : deux vaults de même nom, configurations standard/personnalisée, exclusion du vault courant et d'un alias symbolique, annulation de chacun des deux dialogues, refus d'un dossier extérieur/inaccessible, suggestion issue de `configDir`, garde mobile. La sélection d'un dossier personnalisé reste possible même si `.obsidian` existe. Vérifier manuellement les dialogues natifs Electron (notamment affichage des dossiers cachés) et les chemins Windows.
+ 
+ Le test couvre aussi le pré-remplissage des switches Enable (activé = source, désactivé = état local), la transmission du **délai de démarrage** lu dans le `data.json` QPS source lorsque « Sync enabled state » est activé (et non en mode désactivé, ni pour un plugin non sélectionné), et `readVaultDelayedPluginIds` (délais en secondes, y compris pour les plugins désactivés côté source).
+ 
+ ### Choix parmi les vaults connus (desktop)
+ 
+-`yarn test:vault-import` vérifie aussi la lecture défensive du registre `obsidian.json`, les entrées absentes/invalides, les chemins périmés, les doublons et liens symboliques, l'exclusion du vault courant et la conservation de vaults homonymes. Le sélecteur affiche nom et chemin ; le choix manuel reste toujours disponible. Tests de recherche, sélection, annulation et fermeture avant callback avec `SuggestModal` simulé. Le chemin de configuration global provient d'Electron `app.getPath('userData')`, avec repli sur les emplacements Windows/macOS/Linux usuels. Toute erreur de lecture laisse l'import manuel disponible. Aucun registre n'est écrit. Dialogue natif et rendu à vérifier dans Obsidian desktop.
++`tests/vault-import.test.ts` vérifie aussi la lecture défensive du registre `obsidian.json`, les entrées absentes/invalides, les chemins périmés, les doublons et liens symboliques, l'exclusion du vault courant et la conservation de vaults homonymes. Le sélecteur affiche nom et chemin ; le choix manuel reste toujours disponible. Tests de recherche, sélection, annulation et fermeture avant callback avec `SuggestModal` simulé. Le chemin de configuration global provient d'Electron `app.getPath('userData')`, avec repli sur les emplacements Windows/macOS/Linux usuels. Toute erreur de lecture laisse l'import manuel disponible. Aucun registre n'est écrit. Dialogue natif et rendu à vérifier dans Obsidian desktop.
+ 
+ ## Réglages installés anciens/invalides — A12
+ 
+-`yarn test:settings` vérifie normalisation sans mutation, types stricts (pas de conversion de la chaîne « false » en true), collections nulles, entrées installées incomplètes, appartenances dédupliquées, délais négatifs/non finis, cibles invalides, filtres, compteurs et préservation des champs inconnus. Normalisation idempotente. Exécution de la vraie méthode `loadSettings` : copie du texte original de data.json avant application, et abandon si écriture de sauvegarde impossible. Fichier de sauvegarde horodaté `data-before-repair-*.json` dans le dossier du plugin, sans Node. Les JSON syntaxiquement illisibles restent gérés par `loadData` d'Obsidian, hors de cette réparation structurelle. La normalisation du catalogue communautaire reste dans son gestionnaire existant. La réconciliation à chaud des commandes et délais après une modification externe des réglages n'est pas traitée par cette étape.
++`tests/settings.test.ts` vérifie normalisation sans mutation, types stricts (pas de conversion de la chaîne « false » en true), collections nulles, entrées installées incomplètes, appartenances dédupliquées, délais négatifs/non finis, cibles invalides, filtres, compteurs et préservation des champs inconnus. Normalisation idempotente. Exécution de la vraie méthode `loadSettings` : copie du texte original de data.json avant application, et abandon si écriture de sauvegarde impossible. Fichier de sauvegarde horodaté `data-before-repair-*.json` dans le dossier du plugin, sans Node. Les JSON syntaxiquement illisibles restent gérés par `loadData` d'Obsidian, hors de cette réparation structurelle. La normalisation du catalogue communautaire reste dans son gestionnaire existant. La réconciliation à chaud des commandes et délais après une modification externe des réglages n'est pas traitée par cette étape.
+ 
+ ## Déchargement — fenêtres secondaires (A14)
+ 
+-`yarn test:modal-lifecycle` vérifie l'enregistrement des fenêtres secondaires, leur fermeture au déchargement, le retrait lors d'une fermeture normale et l'impossibilité de rouvrir une ancienne instance après rechargement. Les fenêtres de `secondary_modals.ts` étendent directement `Modal` et rejoignent le registre `activeModals` existant de QPS depuis `onOpen`, puis le quittent dans `onClose` ; leurs `onClose` existants libèrent README, suggesters et confirmations (résolution false). Les actions notes/commandes et plusieurs étapes GitHub vérifient l'état du propriétaire avant de poursuivre ; les rendus README obsolètes sont ignorés. Les opérations d'écriture déjà engagées ne sont pas annulées transactionnellement. Le sélecteur des vaults et les dialogues natifs Electron ne sont pas intégrés à ce registre dans cette étape. Tests simulés ; vérifier dans Obsidian : ouvrir note/README/confirmation, désactiver ou recharger QPS, vérifier fermeture sans sauvegarde automatique et absence de réouverture tardive.
++`tests/modal-lifecycle.test.ts` vérifie l'enregistrement des fenêtres secondaires, leur fermeture au déchargement, le retrait lors d'une fermeture normale et l'impossibilité de rouvrir une ancienne instance après rechargement. Les fenêtres de `secondary_modals.ts` étendent directement `Modal` et rejoignent le registre `activeModals` existant de QPS depuis `onOpen`, puis le quittent dans `onClose` ; leurs `onClose` existants libèrent README, suggesters et confirmations (résolution false). Les actions notes/commandes et plusieurs étapes GitHub vérifient l'état du propriétaire avant de poursuivre ; les rendus README obsolètes sont ignorés. Les opérations d'écriture déjà engagées ne sont pas annulées transactionnellement. Le sélecteur des vaults et les dialogues natifs Electron ne sont pas intégrés à ce registre dans cette étape. Tests simulés ; vérifier dans Obsidian : ouvrir note/README/confirmation, désactiver ou recharger QPS, vérifier fermeture sans sauvegarde automatique et absence de réouverture tardive.
+ 
+ 
+ ### Simplification du nettoyage A14
+ 
+-Le second registre global, `WeakMap` et `ManagedModal` ont été supprimés. Un seul registre appartient à l'instance QPS. Les fenêtres secondaires utilisent directement `Modal`, `onOpen` et `onClose` ; les confirmations reçoivent explicitement le plugin via leurs options. Les gardes asynchrones appellent directement `plugin.isUnloading()`. `test:modal-lifecycle` exécute les vraies méthodes du registre et vérifie les branchements des fenêtres ; les tests notes, dépôts et développement couvrent leurs callbacks existants. La fermeture standard Obsidian n'est plus surchargée.
++Le second registre global, `WeakMap` et `ManagedModal` ont été supprimés. Un seul registre appartient à l'instance QPS. Les fenêtres secondaires utilisent directement `Modal`, `onOpen` et `onClose` ; les confirmations reçoivent explicitement le plugin via leurs options. Les gardes asynchrones appellent directement `plugin.isUnloading()`. `tests/modal-lifecycle.test.ts` exécute les vraies méthodes du registre et vérifie les branchements des fenêtres ; les tests notes, dépôts et développement couvrent leurs callbacks existants. La fermeture standard Obsidian n'est plus surchargée.
+ 
+ ### Renforcement de la validation A14 après revue
+ 
+@@ -269,7 +254,7 @@ Les neuf suites notes/startup/platform/mobile-load/mobile-actions/desktop-filter
+ 
+ Les écritures de notes passent par `formatNoteSections` (`src/community_notes.ts`) : sections H1 triées par nom (comparaison anglaise sans distinction de casse, nombres naturels), une ligne vide entre sections et après un titre avec contenu, une fin de ligne finale. Un titre vide reste présent. Seules les lignes blanches aux limites des sections sont normalisées ; paragraphes internes et préambule sont conservés. L'ajout d'une section, Save (même sans changement de texte) et les deux chemins Delete appliquent ce formatage ; l'ouverture seule d'une section existante ne le fait pas. Le fichier entier peut donc changer d'ordre lors d'une écriture. Pas de réparation des modifications concurrentes (A2 toujours différé).
+ 
+-`yarn test:notes` vérifie cinq cycles ajout/suppression entre voisins, ordre alphabétique, idempotence, LF/CRLF, préambule, lignes vides internes et titres dans les blocs de code. Build et lint réussis. Aucun essai graphique supplémentaire effectué.
++`tests/notes.test.ts` vérifie cinq cycles ajout/suppression entre voisins, ordre alphabétique, idempotence, LF/CRLF, préambule, lignes vides internes et titres dans les blocs de code. Build et lint réussis. Aucun essai graphique supplémentaire effectué.
+ 
+ ### Création de note uniquement au Save
+ 
+@@ -290,7 +275,7 @@ Seuls les anciens titres reconnus sans ambiguïté sont enrichis avec leur ID. T
+ 
+ Une ligne explicative effaçable en tête du document présente le format après conversion ; elle n'est pas dupliquée si elle existe déjà. Si elle est effacée, elle ne revient qu'à l'occasion d'une nouvelle conversion effective. Les corps et fins de ligne sont conservés. Un fichier recréé, un changement de dossier ou de nouvelles sections anciennes peuvent ainsi être traités à l'ouverture suivante. Les anciens backups ne sont pas supprimés.
+ 
+-`test:notes` couvre les deux formats, priorité ID, renommage, sauvegarde/suppression, LF/CRLF, clôtures, ambiguïtés, absence de backup et d'écriture inutile, fichier recréé, ajout d'une ancienne section après conversion, absence de doublon explicatif et conflits/erreurs. Les essais tiret/accolades n'ont pas de compatibilité spécifique.
++`tests/notes.test.ts` couvre les deux formats, priorité ID, renommage, sauvegarde/suppression, LF/CRLF, clôtures, ambiguïtés, absence de backup et d'écriture inutile, fichier recréé, ajout d'une ancienne section après conversion, absence de doublon explicatif et conflits/erreurs. Les essais tiret/accolades n'ont pas de compatibilité spécifique.
+ 
+ Essais Obsidian : ouvrir la fenêtre communautaire avec notes anciennes, vérifier les titres et la ligne effaçable sans notice ni nouveau backup. Rouvrir sans changement : pas de nouvelle écriture. Recréer le fichier avec un titre ancien puis rouvrir : nouvelle conversion. Vérifier With Note, aide de l'éditeur, Save et Delete. Tests simulés ; A2 reste différé pour les écritures ordinaires.
+ 
+@@ -302,7 +287,7 @@ Le message est “Stored in ‘Community plugins notes.md’. Do not use H1 head
+ 
+ ## Interactions tactiles et minuteurs de fenêtre (I3)
+ 
+-`test:mobile-actions` exerce l'ordonnanceur réel avec des minuteurs simulés : état tactile propre à chaque fenêtre, double tap local, annulation des tâches, gardes de connexion/déchargement et nettoyage lors de l'ouverture/reconstruction et fermeture. README mobile et délai individuel utilisent le même ordonnanceur. Les tâches en attente sont annulées ; les écritures déjà engagées ne sont pas interrompues. Tests physiques des gestes et fermetures rapides restant nécessaires.
++`tests/mobile-actions.test.ts` exerce l'ordonnanceur réel avec des minuteurs simulés : état tactile propre à chaque fenêtre, double tap local, annulation des tâches, gardes de connexion/déchargement et nettoyage lors de l'ouverture/reconstruction et fermeture. README mobile et délai individuel utilisent le même ordonnanceur. Les tâches en attente sont annulées ; les écritures déjà engagées ne sont pas interrompues. Tests physiques des gestes et fermetures rapides restant nécessaires.
+ 
+ ## Diagnostic de démarrage QPS — M2
+ 
+@@ -320,25 +305,25 @@ Diagnostic temporaire, désactivé par défaut et sans nouveau réglage ni écri
+ 
+ Ce protocole mesure une réactivation dans une session existante, pas un véritable démarrage à froid. Le drapeau est en mémoire et ne survit pas à un redémarrage complet. Ne pas extrapoler ces résultats au coût à froid précédemment observé. Répéter plusieurs fois et relever séparément le premier essai et les suivants.
+ 
+-`test:startup` vérifie la collecte optionnelle, les résultats des fonctions et la propagation des erreurs ; `test:platform` vérifie les chemins de synchronisation avec l'instrumentation désactivée. Aucun gain de performance réel n'est établi par les tests simulés.
++`tests/startup.test.ts` vérifie la collecte optionnelle, les résultats des fonctions et la propagation des erreurs ; `tests/platform.test.ts` vérifie les chemins de synchronisation avec l'instrumentation désactivée. Aucun gain de performance réel n'est établi par les tests simulés.
+ 
+ 
+ ### M2 — vérifier la sauvegarde conditionnelle
+ 
+ Après installation, la première réactivation peut encore sauvegarder version/réglages réparés. Sur une réactivation suivante sans changement, la ligne `Save settings inside state synchronization` doit être absente : la synchronisation reste exécutée, sans écriture. Reprendre le protocole `window.qpsDebugStartup = true` ci-dessus ; comparer plusieurs essais séparément, pas une seule valeur, et ne pas extrapoler au démarrage Windows à froid.
+ 
+-Tests automatisés : `test:startup` exerce les méthodes réelles d'initialisation/nettoyage/synchronisation pour les cas inchangé, version, plugin supprimé, activation corrigée, réparation en attente et échec de sauvegarde (drapeau conservé). Vérifie aussi que les appels normaux à `syncEnabled()` sauvegardent toujours. `test:settings` contrôle les causes de persistance au chargement et l'absence d'effet de la clé `plugins` volontairement omise dans les réglages modernes. Les backups de réparation et les migrations restent en place.
++Tests automatisés : `tests/startup.test.ts` exerce les méthodes réelles d'initialisation/nettoyage/synchronisation pour les cas inchangé, version, plugin supprimé, activation corrigée, réparation en attente et échec de sauvegarde (drapeau conservé). Vérifie aussi que les appels normaux à `syncEnabled()` sauvegardent toujours. `tests/settings.test.ts` contrôle les causes de persistance au chargement et l'absence d'effet de la clé `plugins` volontairement omise dans les réglages modernes. Les backups de réparation et les migrations restent en place.
+ 
+ 
+ ## Échec de sauvegarde du dossier des notes — M5
+ 
+-`test:settings` exécute les vraies méthodes `persistSettings` et `commitNotesFolder` ensemble. Il vérifie l'erreur de sauvegarde pour un dossier créé, un dossier existant et le choix de la racine : ancien chemin conservé, pas de notice de réussite, puis nouvelle tentative possible. Le dossier éventuellement créé n'est pas supprimé ; aucun fichier de notes n'est créé par ce parcours. Les interrupteurs conservent une gestion sans rejet non capturé. Aucun essai de panne disque dans Obsidian réel.
++`tests/settings.test.ts` exécute les vraies méthodes `persistSettings` et `commitNotesFolder` ensemble. Il vérifie l'erreur de sauvegarde pour un dossier créé, un dossier existant et le choix de la racine : ancien chemin conservé, pas de notice de réussite, puis nouvelle tentative possible. Le dossier éventuellement créé n'est pas supprimé ; aucun fichier de notes n'est créé par ce parcours. Les interrupteurs conservent une gestion sans rejet non capturé. Aucun essai de panne disque dans Obsidian réel.
+ 
+ 
+ ## Import externe — manifests invalides (M6)
+ 
+-`test:vault-import` vérifie qu'un manifest JSON cassé, null, sans ID, à ID non sûr/numérique ou non lisible n'interrompt pas les dossiers suivants. Les dossiers invalides sont exclus des candidats à l'import et listés dans une notice ; les valides deviennent des candidats (la copie de dossiers est testée par les scénarios d'import, dialogues simulés). Une source entièrement invalide n'importe rien. Les tests utilisent de vrais dossiers temporaires mais des dialogues/installations simulés ; le manifest non lisible est représenté par un répertoire au lieu d'un fichier, pas une panne de permissions Windows.
++`tests/vault-import.test.ts` vérifie qu'un manifest JSON cassé, null, sans ID, à ID non sûr/numérique ou non lisible n'interrompt pas les dossiers suivants. Les dossiers invalides sont exclus des candidats à l'import et listés dans une notice ; les valides deviennent des candidats (la copie de dossiers est testée par les scénarios d'import, dialogues simulés). Une source entièrement invalide n'importe rien. Les tests utilisent de vrais dossiers temporaires mais des dialogues/installations simulés ; le manifest non lisible est représenté par un répertoire au lieu d'un fichier, pas une panne de permissions Windows.
+ 
+ ## Fonctions de dépôt directement importables
+ 
+-`test:repository-history` importe les fonctions de `src/plugin_repository.ts` sans simuler Obsidian : normalisation des adresses GitHub, comptes, validation de manifests et classement/déduplication sans mutation. Le test du formulaire GitHub utilise également le vrai normaliseur. Les parcours d'installation et de mise à jour restent couverts par les suites existantes.
++`tests/repository-history.test.ts` importe les fonctions de `src/plugin_repository.ts` sans simuler Obsidian : normalisation des adresses GitHub, comptes, validation de manifests et classement/déduplication sans mutation. Le test du formulaire GitHub utilise également le vrai normaliseur. Les parcours d'installation et de mise à jour restent couverts par les suites existantes.
+diff --git a/eslint.config.mts b/eslint.config.mts
+index a924724..d51aeed 100644
+--- a/eslint.config.mts
++++ b/eslint.config.mts
+@@ -7,7 +7,7 @@ import type {
+ 
+ const configs: Linter.Config[] = [
+   {
+-    ignores: ["eslint.config.mts", "scripts/**"]
++    ignores: ["eslint.config.mts", "scripts/**", "tests/**"]
+   },
+   {
+     files: ["**/*.ts"],
+diff --git a/package.json b/package.json
+index 2b32709..aeb2565 100644
+--- a/package.json
++++ b/package.json
+@@ -16,28 +16,12 @@
+     "r": "tsx scripts/release.ts",
+     "help": "tsx scripts/help.ts",
+     "h": "tsx scripts/help.ts",
+-    "lint": "eslint . --ext .ts",
+-    "lint:fix": "eslint . --ext .ts --fix",
+-    "test:plugin-batch": "tsx scripts/test-plugin-batch.ts",
+-    "test:plugin-zip": "tsx scripts/test-plugin-zip.ts",
+-    "test:dev-plugin": "tsx scripts/test-dev-plugin.ts",
+-    "test:readme": "tsx scripts/test-readme.ts",
+-    "test:catalog": "tsx scripts/test-community-catalog.ts",
++    "lint": "eslint .",
++    "lint:fix": "eslint . --fix",
++    "test": "tsx --test \"tests/**/*.test.ts\"",
+     "check:plugin-ids": "tsx scripts/check-community-plugin-ids.ts",
+     "prettier": "prettier --check '**/*.{ts,json}'",
+-    "prettier:fix": "prettier --write '**/*.{ts,json}'",
+-    "test:notes": "tsx scripts/test-notes.ts",
+-    "test:startup": "tsx scripts/test-startup.ts",
+-    "test:platform": "tsx scripts/test-platform.ts",
+-    "test:mobile-load": "tsx scripts/test-mobile-load.ts",
+-    "test:mobile-actions": "tsx scripts/test-mobile-actions.ts",
+-    "test:desktop-filter": "tsx scripts/test-desktop-filter.ts",
+-    "test:repository-history": "tsx scripts/test-repository-history.ts",
+-    "test:group-menus": "tsx scripts/test-group-menus.ts",
+-    "test:action-errors": "tsx scripts/test-plugin-action-errors.ts",
+-    "test:vault-import": "tsx scripts/test-vault-import.ts",
+-    "test:settings": "tsx scripts/test-settings.ts",
+-    "test:modal-lifecycle": "tsx scripts/test-modal-lifecycle.ts"
++    "prettier:fix": "prettier --write '**/*.{ts,json}'"
+   },
+   "keywords": [],
+   "author": "3C0D",
+@@ -69,7 +53,8 @@
+   },
+   "engines": {
+     "npm": "please-use-yarn",
+-    "yarn": ">=1.22.0"
++    "yarn": ">=1.22.0",
++    "node": ">=22.0.0"
+   },
+   "type": "module"
+ }
+\ No newline at end of file
+diff --git a/scripts/acp.ts b/scripts/acp.ts
+index 2f248f9..e8f15f2 100644
+--- a/scripts/acp.ts
++++ b/scripts/acp.ts
+@@ -11,6 +11,9 @@ const rl = createReadlineInterface();
+ 
+ async function main(): Promise<void> {
+   try {
++    // Sync before building or committing so we never commit on top of an outdated branch
++    await ensureGitSync();
++
+     if (process.argv.includes('-b')) {
+       console.log('Building...');
+       gitExec('yarn build');
+@@ -32,9 +35,6 @@ async function main(): Promise<void> {
+     // get current branch name
+     const currentBranch = gitOutput('git rev-parse --abbrev-ref HEAD');
+ 
+-    // Ensure Git is synchronized before pushing
+-    await ensureGitSync();
+-
+     try {
+       gitExec(`git push origin ${currentBranch}`);
+       console.log('Commit and push successful.');
+diff --git a/scripts/constants.ts b/scripts/constants.ts
+index 47c28c0..cf2dc71 100644
+--- a/scripts/constants.ts
++++ b/scripts/constants.ts
+@@ -3,6 +3,7 @@ import builtins from 'builtin-modules';
+ export const EXTERNAL_DEPS = [
+   'obsidian',
+   'electron',
++  '@electron/remote',
+   '@codemirror/autocomplete',
+   '@codemirror/collab',
+   '@codemirror/commands',
+diff --git a/scripts/esbuild.config.ts b/scripts/esbuild.config.ts
+index 4fd5b0c..4fdfaa5 100644
+--- a/scripts/esbuild.config.ts
++++ b/scripts/esbuild.config.ts
+@@ -70,7 +70,8 @@ async function createBuildContext(
+     {
+       name: 'copy-to-plugins-folder',
+       setup: (build: esbuild.PluginBuild): void => {
+-        build.onEnd(async () => {
++        build.onEnd(async (result) => {
++          if (result.errors.length > 0) return;
+           // if real or build
+           if (isProd) {
+             if (process.argv.includes('-r') || process.argv.includes('real')) {
+diff --git a/scripts/release.ts b/scripts/release.ts
+index 4126ce7..58920e3 100644
+--- a/scripts/release.ts
++++ b/scripts/release.ts
+@@ -1,4 +1,4 @@
+-import { writeFile, stat } from 'fs/promises';
++import { readFile, writeFile, stat } from 'fs/promises';
+ import dedent from 'dedent';
+ import { join } from 'path';
+ import {
+@@ -58,7 +58,16 @@ async function handleExistingTag(tag: string): Promise<boolean> {
+ }
+ 
+ async function createTag(): Promise<void> {
+-  const currentVersion = process.env.npm_package_version;
++  // Sync before reading version, committing, or tagging to avoid merge conflicts
++  try {
++    await ensureGitSync();
++  } catch {
++    rl.close();
++    return;
++  }
++
++  const pkg = JSON.parse(await readFile('package.json', 'utf8'));
++  const currentVersion = pkg.version || process.env.npm_package_version;
+   const tag = `${currentVersion}`;
+ 
+   await checkOrCreateFile(body);
+@@ -91,10 +100,6 @@ async function doNextSteps(message: string, tag: string): Promise<void> {
+     const status = gitOutput('git status --porcelain');
+     if (status) {
+       gitExec('git commit -m "update tag description"');
+-
+-      // Ensure Git is synchronized before pushing
+-      await ensureGitSync();
+-
+       gitExec('git push');
+     }
+   } catch (error: unknown) {
+@@ -108,8 +113,6 @@ async function doNextSteps(message: string, tag: string): Promise<void> {
+     console.log('Fixed');
+     gitExec(`git tag -a ${tag} ${tagMessage}`);
+   }
+-  // Ensure Git is synchronized before pushing tag
+-  await ensureGitSync();
+ 
+   gitExec(`git push origin ${tag}`);
+   console.log(`Release ${tag} pushed to repo.`);
+diff --git a/scripts/update-version.ts b/scripts/update-version.ts
+index b5569fe..422f3cf 100644
+--- a/scripts/update-version.ts
++++ b/scripts/update-version.ts
+@@ -68,7 +68,7 @@ async function updateJsonFile(
+   try {
+     const content = JSON.parse(await readFile(filename, 'utf8'));
+     updateFn(content);
+-    await writeFile(filename, JSON.stringify(content, null, '  '));
++    await writeFile(filename, JSON.stringify(content, null, '  ') + '\n');
+   } catch (error) {
+     console.error(
+       `Error updating ${filename}:`,
+@@ -100,7 +100,12 @@ async function updateManifestVersions(targetVersion: string): Promise<void> {
+ 
+ async function updateVersion(): Promise<void> {
+   try {
+-    const currentVersion = process.env.npm_package_version || '1.0.0';
++    // Sync with remote BEFORE reading or modifying any files so we never
++    // bump version on top of an outdated branch and trigger a merge conflict.
++    await ensureGitSync();
++
++    const pkg = JSON.parse(await readFile('package.json', 'utf8'));
++    const currentVersion = pkg.version || process.env.npm_package_version || '1.0.0';
+     const targetVersion = await getTargetVersion(currentVersion);
+ 
+     if (!targetVersion) {
+@@ -127,9 +132,6 @@ async function updateVersion(): Promise<void> {
+     }
+ 
+     try {
+-      // Ensure Git is synchronized before pushing
+-      await ensureGitSync();
+-
+       gitExec('git push');
+       console.log(`Version successfully updated to ${targetVersion} and pushed.`);
+     } catch (pushError) {
+diff --git a/scripts/utils.ts b/scripts/utils.ts
+index 1521dc6..c4b8fe0 100644
+--- a/scripts/utils.ts
++++ b/scripts/utils.ts
+@@ -169,16 +169,17 @@ export async function ensureGitSync(): Promise<void> {
+     const status = gitOutput('git status --porcelain -b');
+ 
+     if (status.includes('behind')) {
+-      console.log('📥 Branch behind remote. Pulling changes...');
+-      gitExec('git pull');
+-      console.log('✅ Successfully pulled remote changes');
++      console.log('📥 Branch behind remote. Fast-forwarding...');
++      gitExec('git pull --ff-only');
++      console.log('✅ Successfully synchronized with remote');
+     } else {
+       console.log('✅ Repository is synchronized with remote');
+     }
+   } catch (error: unknown) {
+     console.error(
+-      `❌ Git sync failed: ${error instanceof Error ? error.message : String(error)}`
++      `❌ Git sync failed (fast-forward not possible): ${error instanceof Error ? error.message : String(error)}`
+     );
++    console.error("💡 Run 'git status' and sync your branch manually before retrying.");
+     throw error;
+   }
+ }
+diff --git a/tests/README.md b/tests/README.md
+new file mode 100644
+index 0000000..e0e51ea
+--- /dev/null
++++ b/tests/README.md
+@@ -0,0 +1,5 @@
++# Tests
++
++Put offline unit tests here as `*.test.ts` files using `node:test` and `node:assert/strict`.
++Run them all with `yarn test`.
++Keep network checks (e.g. fetching external APIs) outside `tests/`, in `scripts/`.
+diff --git a/scripts/test-community-catalog.ts b/tests/community-catalog.test.ts
+similarity index 99%
+rename from scripts/test-community-catalog.ts
+rename to tests/community-catalog.test.ts
+index e95890e..f9dab2c 100644
+--- a/scripts/test-community-catalog.ts
++++ b/tests/community-catalog.test.ts
+@@ -6,7 +6,7 @@
+  * missing/corrupted caches, concurrent loads, saves during a load, external settings
+  * reloads and the invariants the UI relies on with and without a loaded catalog.
+  *
+- * Run with: yarn test:catalog
++ * Run with: yarn test (or tsx --test tests/community-catalog.test.ts)
+  */
+ import assert from 'node:assert/strict';
+ import {
+diff --git a/scripts/test-desktop-filter.ts b/tests/desktop-filter.test.ts
+similarity index 100%
+rename from scripts/test-desktop-filter.ts
+rename to tests/desktop-filter.test.ts
+diff --git a/scripts/test-dev-plugin.ts b/tests/dev-plugin.test.ts
+similarity index 100%
+rename from scripts/test-dev-plugin.ts
+rename to tests/dev-plugin.test.ts
+diff --git a/scripts/test-group-menus.ts b/tests/group-menus.test.ts
+similarity index 100%
+rename from scripts/test-group-menus.ts
+rename to tests/group-menus.test.ts
+diff --git a/scripts/test-mobile-actions.ts b/tests/mobile-actions.test.ts
+similarity index 100%
+rename from scripts/test-mobile-actions.ts
+rename to tests/mobile-actions.test.ts
+diff --git a/scripts/test-mobile-load.ts b/tests/mobile-load.test.ts
+similarity index 100%
+rename from scripts/test-mobile-load.ts
+rename to tests/mobile-load.test.ts
+diff --git a/scripts/test-modal-lifecycle.ts b/tests/modal-lifecycle.test.ts
+similarity index 100%
+rename from scripts/test-modal-lifecycle.ts
+rename to tests/modal-lifecycle.test.ts
+diff --git a/scripts/test-notes.ts b/tests/notes.test.ts
+similarity index 100%
+rename from scripts/test-notes.ts
+rename to tests/notes.test.ts
+diff --git a/scripts/test-platform.ts b/tests/platform.test.ts
+similarity index 100%
+rename from scripts/test-platform.ts
+rename to tests/platform.test.ts
+diff --git a/scripts/test-plugin-action-errors.ts b/tests/plugin-action-errors.test.ts
+similarity index 100%
+rename from scripts/test-plugin-action-errors.ts
+rename to tests/plugin-action-errors.test.ts
+diff --git a/scripts/test-plugin-batch.ts b/tests/plugin-batch.test.ts
+similarity index 100%
+rename from scripts/test-plugin-batch.ts
+rename to tests/plugin-batch.test.ts
+diff --git a/scripts/test-plugin-zip.ts b/tests/plugin-zip.test.ts
+similarity index 99%
+rename from scripts/test-plugin-zip.ts
+rename to tests/plugin-zip.test.ts
+index 1ec5adc..83606c6 100644
+--- a/scripts/test-plugin-zip.ts
++++ b/tests/plugin-zip.test.ts
+@@ -5,7 +5,7 @@
+  * files (data.json, community-catalog.json) must never be overwritten, and the existing
+  * rollback of the core plugin files must keep working.
+  *
+- * Run with: yarn test:plugin-zip
++ * Run with: yarn test (or tsx --test tests/plugin-zip.test.ts)
+  */
+ import assert from 'node:assert/strict';
+ import fs from 'node:fs';
+diff --git a/scripts/test-readme.ts b/tests/readme.test.ts
+similarity index 100%
+rename from scripts/test-readme.ts
+rename to tests/readme.test.ts
+diff --git a/scripts/test-repository-history.ts b/tests/repository-history.test.ts
+similarity index 100%
+rename from scripts/test-repository-history.ts
+rename to tests/repository-history.test.ts
+diff --git a/scripts/test-settings.ts b/tests/settings.test.ts
+similarity index 100%
+rename from scripts/test-settings.ts
+rename to tests/settings.test.ts
+diff --git a/scripts/test-startup.ts b/tests/startup.test.ts
+similarity index 100%
+rename from scripts/test-startup.ts
+rename to tests/startup.test.ts
+diff --git a/scripts/test-vault-import.ts b/tests/vault-import.test.ts
+similarity index 100%
+rename from scripts/test-vault-import.ts
+rename to tests/vault-import.test.ts

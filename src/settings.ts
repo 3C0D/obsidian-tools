@@ -1,7 +1,7 @@
 import { App, Platform, PluginSettingTab, Setting } from 'obsidian';
 import type { ToggleElement, ToolsSettings, toToggle } from 'obsidian-typings';
 import type Tools from './main.ts';
-import { settingsList } from './types/variables.ts';
+import { settingsList } from './commands.ts';
 
 type BooleanSettingKey = keyof toToggle | 'openFolderAfterExport';
 
