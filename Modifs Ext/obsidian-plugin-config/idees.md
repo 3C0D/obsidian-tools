@@ -18,6 +18,11 @@ Pistes à évaluer plus tard (non incluses dans `changes.patch` pour l’instant
 
 ## 3. Ajouter une gestion de base des tests
 - **Constat actuel** : `obsidian-plugin-config` n’inclut encore aucun script `yarn test` ni modèle de test.
+  - `obsidian-repeat-last-commands` a déjà une base propre : `tests/logic.test.ts` avec `"test": "tsx --test \"tests/**/*.test.ts\""` (lanceur natif `node:test` + `node:assert/strict`, zéro dépendance supplémentaire) et `"tests/**"` ignoré dans `eslint.config.mts`.
   - `obsidian-tools` a un seul fichier simple : `scripts/plugin.test.mjs` (`"test": "node scripts/plugin.test.mjs"`).
   - `obsidian-quick-plugin-switcher` a déjà beaucoup de scripts `scripts/test-*.ts` lancés individuellement via `tsx`.
-- **Idée** : prévoir une base légère commune (ex. script `yarn test` standard + petit fichier modèle optionnel, et éventuellement lancer les tests avant une release dans `release.yml` / `yarn build`).
+- **Idée** : reprendre la formule de `obsidian-repeat-last-commands` comme base commune :
+  - ajouter `"test": "tsx --test \"tests/**/*.test.ts\""` dans `templates/package.json.template` (utilise `tsx` déjà présent ; renvoie `0` même si aucun fichier de test n’existe encore sur Node 22) ;
+  - ajouter `"tests/**"` dans `ignores` de `templates/eslint.config.mts` pour éviter que ESLint échoue tant que `tsconfig.json` n’inclut pas `tests/` (note : `tsconfig.json` n’inclut que `src/` et `scripts/` avec `"types": ["obsidian-typings"]`) ;
+  - éventuellement proposer un fichier d’exemple minimal `tests/example.test.ts` (ou le laisser au choix du plugin pour ne pas polluer les dépôts qui n’ont pas encore de tests) ;
+  - optionnel : exécuter `yarn test` avant la build/release dans `release.yml`.
