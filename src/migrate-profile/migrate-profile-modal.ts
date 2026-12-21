@@ -1,6 +1,6 @@
 import { App, Modal, Setting } from 'obsidian';
 import { desktopFs, getNodePath } from '../desktop-node.ts';
-import { confirmDevPluginOverwrites } from '../common/generic-confirm-modal.ts';
+import { confirmDevPluginOverwrites } from '../modals/generic-confirm-modal.ts';
 import type Tools from '../main.ts';
 import {
 	findDevPluginOverwrites,
