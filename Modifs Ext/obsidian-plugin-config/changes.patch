@@ -67,7 +67,7 @@ index 6553d45..604c15d 100644
    const pathArg = args.find(arg => !arg.startsWith('-'));
  
 diff --git a/scripts/inject-core.ts b/scripts/inject-core.ts
-index f584194..1bc60dc 100644
+index f584194..0db407d 100644
 --- a/scripts/inject-core.ts
 +++ b/scripts/inject-core.ts
 @@ -124,6 +124,21 @@ export async function ensurePluginConfigClean(): Promise<void> {
@@ -92,7 +92,7 @@ index f584194..1bc60dc 100644
  
        try {
          gitExec(`git push origin ${branch}`, configRoot);
-@@ -464,84 +479,32 @@ export async function injectScripts(
+@@ -464,145 +479,80 @@ export async function injectScripts(
    }
  
    await cleanOldScripts(scriptsPath, approvedDests);
@@ -187,24 +187,35 @@ index f584194..1bc60dc 100644
 +        await mkdir(targetDir, { recursive: true });
 +      }
  
-       // For .env: merge existing values into the template
+-      // For .env: merge existing values into the template
 -      if (mergeEnvFile.has(destName) && (await isValidPath(targetFile))) {
 -        const existing = await readFile(targetFile, 'utf8');
+-        const existingVals: Record<string, string> = {};
++      // For .env: keep existing content untouched (including custom keys) and append only missing keys
 +      if (entry.mergeEnv && (await isValidPath(entry.dest))) {
 +        const existing = await readFile(entry.dest, 'utf8');
-         const existingVals: Record<string, string> = {};
++        const existingKeys = new Set<string>();
          for (const line of existing.split(/\r?\n/)) {
            const m = line.match(/^([^#=]+)=(.*)$/);
-@@ -559,50 +522,15 @@ export async function injectScripts(
-             return line;
-           })
-           .join('\n');
+-          if (m) existingVals[m[1].trim()] = m[2].trim();
++          if (m) existingKeys.add(m[1].trim());
+         }
+-        const merged = templateContent
+-          .split(/\r?\n/)
+-          .map((line) => {
+-            const m = line.match(/^([^#=]+)=(.*)$/);
+-            if (m) {
+-              const key = m[1].trim();
+-              const val = existingVals[key] ?? m[2].trim();
+-              return `${key}=${val}`;
+-            }
+-            return line;
+-          })
+-          .join('\n');
 -        await writeFile(targetFile, merged, 'utf8');
 -        console.log(`   ✅ ${destName} (values preserved)`);
-+        await writeFile(entry.dest, merged, 'utf8');
-+        console.log(`   ✅ ${relDest} (values preserved)`);
-         continue;
-       }
+-        continue;
+-      }
  
 -      await writeFile(targetFile, templateContent, 'utf8');
 -      console.log(`   ✅ ${destName}`);
@@ -212,7 +223,31 @@ index f584194..1bc60dc 100644
 -      console.error(`   ❌ Failed to inject ${destName}: ${error}`);
 -    }
 -  }
--
++        const additions: string[] = [];
++        const addedKeys: string[] = [];
++        let lastComment: string | null = null;
++        for (const line of templateContent.split(/\r?\n/)) {
++          const trimmed = line.trim();
++          if (!trimmed) {
++            lastComment = null;
++            continue;
++          }
++          if (trimmed.startsWith('#')) {
++            lastComment = line;
++            continue;
++          }
++          const m = line.match(/^([^#=]+)=(.*)$/);
++          if (m) {
++            const key = m[1].trim();
++            if (!existingKeys.has(key)) {
++              if (lastComment) additions.push(lastComment);
++              additions.push(line);
++              addedKeys.push(key);
++            }
++          }
++          lastComment = null;
++        }
+ 
 -  // Copy .vscode config files
 -  for (const [src, destName] of Object.entries(configVscodeMap)) {
 -    try {
@@ -222,14 +257,25 @@ index f584194..1bc60dc 100644
 -      const targetDir = path.dirname(targetFile);
 -      if (!(await isValidPath(targetDir))) {
 -        await mkdir(targetDir, { recursive: true });
--      }
++        if (additions.length === 0) {
++          console.log(`   ✅ ${relDest} (unchanged)`);
++        } else {
++          const normalizedExisting = existing.replace(/\r?\n$/, '');
++          const updated = normalizedExisting
++            ? `${normalizedExisting}\n${additions.join('\n')}\n`
++            : `${additions.join('\n')}\n`;
++          await writeFile(entry.dest, updated, 'utf8');
++          console.log(`   ✅ ${relDest} (added: ${addedKeys.join(', ')})`);
++        }
++        continue;
+       }
 -      await writeFile(targetFile, content, 'utf8');
 -      console.log(`   ✅ ${destName}`);
 -    } catch (error) {
 -      console.error(`   ❌ Failed to inject ${destName}: ${error}`);
 -    }
 -  }
--
+ 
 -  console.log(`\n📥 Copying GitHub workflows from local files...`);
 -  for (const workflowFile of workflowFiles) {
 -    try {
@@ -251,7 +297,7 @@ index f584194..1bc60dc 100644
      }
    }
  }
-@@ -658,9 +586,10 @@ export async function updatePackageJson(targetPath: string): Promise<void> {
+@@ -658,9 +608,10 @@ export async function updatePackageJson(targetPath: string): Promise<void> {
      if (!packageJson.engines) packageJson.engines = {};
      packageJson.engines.npm = templatePkg.engines.npm;
      packageJson.engines.yarn = templatePkg.engines.yarn;
@@ -263,7 +309,7 @@ index f584194..1bc60dc 100644
      console.log(
        `   ✅ Updated package.json (${addedDeps} new, ${updatedDeps} updated dependencies)`
      );
-@@ -701,7 +630,7 @@ export async function createInjectionInfo(targetPath: string): Promise<void> {
+@@ -701,7 +652,7 @@ export async function createInjectionInfo(targetPath: string): Promise<void> {
      injectorName: 'obsidian-plugin-config'
    };
    const infoPath = path.join(targetPath, '.injection-info.json');
@@ -327,18 +373,29 @@ index 23b3061..0665dc6 100644
 +# Obsidian
 +data.json
 diff --git a/templates/env.template b/templates/env.template
-index b871049..12b0ec1 100644
+index b871049..769f71e 100644
 --- a/templates/env.template
 +++ b/templates/env.template
-@@ -5,6 +5,8 @@
- # REAL_VAULT: path to your production vault (used with yarn real)
+@@ -1,13 +1,10 @@
+ # Environment variables for plugin development
+-#
+-# Vault paths
+-# TEST_VAULT: path to your test/development vault (used with yarn dev)
+-# REAL_VAULT: path to your production vault (used with yarn real)
++
++# Path to your test/development vault (used with yarn dev)
  TEST_VAULT=/path/to/your/test/vault
++# Path to your production vault (used with yarn real)
  REAL_VAULT=/path/to/your/real/vault
-+# Optional: set CONFIG_DIR if your vault uses a renamed config folder instead of .obsidian (ex: .obsidian-desktop)
+-#
+-# Obsidian Local REST API (for automatic reload after yarn real)
+-# 1. Install the "Local REST API" plugin in Obsidian
+-# 2. Enable "Enable Non-encrypted (HTTP) Server" in plugin settings
+-# 3. Copy the API Key from plugin settings and paste it below
++# Optional: renamed config folder instead of .obsidian (ex: .obsidian-desktop)
 +CONFIG_DIR=
- #
- # Obsidian Local REST API (for automatic reload after yarn real)
- # 1. Install the "Local REST API" plugin in Obsidian
++# Local REST API key for auto-reload after yarn real (enable HTTP server in plugin settings)
+ OBSIDIAN_REST_API_KEY=your_api_key_here
 diff --git a/templates/eslint.config.mts b/templates/eslint.config.mts
 index 7c1a876..4c0279e 100644
 --- a/templates/eslint.config.mts
@@ -466,7 +523,7 @@ index b5569fe..85e55ad 100644
      console.error(
        `Error updating ${filename}:`,
 diff --git a/templates/scripts/utils.ts b/templates/scripts/utils.ts
-index 1521dc6..a55a32d 100644
+index 1521dc6..fc78ee2 100644
 --- a/templates/scripts/utils.ts
 +++ b/templates/scripts/utils.ts
 @@ -201,27 +201,34 @@ export async function renameMainCss(outdir: string): Promise<void> {
@@ -509,15 +566,30 @@ index 1521dc6..a55a32d 100644
  }
  
  /** Updates or adds an env key in the .env file */
-@@ -284,6 +291,8 @@ export async function ensureEnvFile(envPath: string): Promise<void> {
-       '# REAL_VAULT: path to your production vault (used with yarn real)',
+@@ -278,17 +285,14 @@ export async function ensureEnvFile(envPath: string): Promise<void> {
+   const template =
+     [
+       '# Environment variables for plugin development',
+-      '#',
+-      '# Vault paths',
+-      '# TEST_VAULT: path to your test/development vault (used with yarn dev)',
+-      '# REAL_VAULT: path to your production vault (used with yarn real)',
++      '',
++      '# Path to your test/development vault (used with yarn dev)',
        'TEST_VAULT=/path/to/your/test/vault',
++      '# Path to your production vault (used with yarn real)',
        'REAL_VAULT=/path/to/your/real/vault',
-+      '# Optional: set CONFIG_DIR if your vault uses a renamed config folder instead of .obsidian (ex: .obsidian-desktop)',
+-      '#',
+-      '# Obsidian Local REST API (for automatic reload after yarn real)',
+-      '# 1. Install the "Local REST API" plugin in Obsidian',
+-      '# 2. Enable "Enable Non-encrypted (HTTP) Server" in plugin settings',
+-      '# 3. Copy the API Key from plugin settings and paste it below',
++      '# Optional: renamed config folder instead of .obsidian (ex: .obsidian-desktop)',
 +      'CONFIG_DIR=',
-       '#',
-       '# Obsidian Local REST API (for automatic reload after yarn real)',
-       '# 1. Install the "Local REST API" plugin in Obsidian',
++      '# Local REST API key for auto-reload after yarn real (enable HTTP server in plugin settings)',
+       'OBSIDIAN_REST_API_KEY=your_api_key_here'
+     ].join('\n') + '\n';
+   await writeFile(envPath, template);
 diff --git a/templates/tsconfig.json.template b/templates/tsconfig.json.template
 index 41540d6..e3d0994 100644
 --- a/templates/tsconfig.json.template

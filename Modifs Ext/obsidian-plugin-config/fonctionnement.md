@@ -34,7 +34,7 @@ Mémo court et structuré pour ne pas avoir à relire tout le dépôt `3C0D/obsi
 ## 2. Comment fonctionne `.env`
 
 - **Dans `obsidian-plugin-config`** : `.env` et `.env.local` sont déjà ignorés par son propre `.gitignore`. Seul `templates/env.template` (avec valeurs d’exemple) est versionné et publié sur NPM (NPM exclut les fichiers cachés commençant par un point).
-- **Lors de `obsidian-inject`** : `templates/env.template` est copié vers `.env`. Si `.env` existe déjà, les valeurs déjà saisies sont **conservées**.
+- **Lors de `obsidian-inject`** : `templates/env.template` est copié vers `.env` s’il n’existe pas. S’il existe déjà, **seules les clés manquantes sont ajoutées** à la fin (avec leur ligne de commentaire), sans toucher aux valeurs ni aux clés perso existantes.
 - **Lors de `yarn dev` / `yarn real`** : `ensureEnvFile()` crée `.env` s’il manque, puis demande uniquement le chemin nécessaire (`TEST_VAULT` ou `REAL_VAULT`).
 - **Lors de `yarn install`** : `.env` n’est pas créé (normal).
 - **Documentation** : aucun `README.md` n’est injecté ni complété automatiquement dans les plugins cibles.
@@ -59,7 +59,8 @@ Mémo court et structuré pour ne pas avoir à relire tout le dépôt `3C0D/obsi
   - `cleanOldLintFiles()` appelé uniquement si `eslint.config.mts` est accepté ;
   - `ensurePluginConfigClean()` demande confirmation `[Y/n]` avant `git push` (commit local toujours automatique) ;
   - `injectScripts()` réutilise `buildFileList(targetPath)` (plus de liste dupliquée).
-- **`templates/env.template` + `templates/scripts/utils.ts`** : `CONFIG_DIR=` vide par défaut (avec commentaire d’exemple) ; `getConfigDir()` utilise la valeur si remplie, sinon `.obsidian`.
+- **`templates/env.template` + `templates/scripts/utils.ts`** : 1 ligne de commentaire par clé + `CONFIG_DIR=` vide par défaut ; `getConfigDir()` utilise la valeur si remplie, sinon `.obsidian`.
+- **`scripts/inject-core.ts` (fusion `.env` sélective)** : garde le `.env` existant intact (y compris les clés perso) et ajoute seulement les clés manquantes avec leur ligne de commentaire juste au-dessus.
 
 ### Vérifié et OK dans les derniers commits (`b0d8389` → `8e7be5d`)
 - `92f2954` : passage propre aux fonctions asynchrones `fs/promises` + correction des imports manquants `unlink`/`rm` et d’un typage TS dans le template JS de `build-npm.ts`.
