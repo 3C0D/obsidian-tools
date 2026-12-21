@@ -67,6 +67,10 @@ Mémo court et structuré pour ne pas avoir à relire tout le dépôt `3C0D/obsi
   - `"tests/**"` dans `ignores` de `templates/eslint.config.mts` ;
   - `templates/.github/workflows/release.yml` inclut `# yarn test` commenté par défaut ; à la première création (ou si une ancienne version n’a pas encore `yarn test`), `inject-core.ts` demande s’il faut l’activer (`--yes` l’active automatiquement) ; lors des réinjections, la présence ou non du `#` est ignorée dans la comparaison (pas de fausse alerte), et en cas d’autre mise à jour de `release.yml`, ton choix actuel est conservé ;
   - `templates/tests/README.md` (mémo de 4 lignes) créé uniquement si le dossier `tests/` n’existe pas encore (avec confirmation en mode normal, automatique en `--yes` ; jamais touché ensuite).
+- **Synchro Git avant commit/tag (`scripts/utils.ts`, `templates/scripts/utils.ts`, `update-version.ts`, `acp.ts`, `release.ts`)** :
+  - `ensureGitSync()` utilise désormais `git pull --ff-only` (pas de conflit de merge bloquant si divergence) ;
+  - `ensureGitSync()` est appelé **au début** de `update-version.ts`, `acp.ts` et `release.ts` (avant lecture de `package.json`, modification, commit ou tag), puis les appels tardifs après commit/tag ont été retirés.
+  - Les mêmes 4 correctifs de scripts sont aussi reportés dans `Modifs Ext/qps/changes.patch`.
 
 ### Vérifié et OK dans les derniers commits (`b0d8389` → `8e7be5d`)
 - `92f2954` : passage propre aux fonctions asynchrones `fs/promises` + correction des imports manquants `unlink`/`rm` et d’un typage TS dans le template JS de `build-npm.ts`.

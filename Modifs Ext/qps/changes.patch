@@ -33,6 +33,30 @@ index 2b32709..cc3da65 100644
    "type": "module"
  }
 \ No newline at end of file
+diff --git a/scripts/acp.ts b/scripts/acp.ts
+index 2f248f9..e8f15f2 100644
+--- a/scripts/acp.ts
++++ b/scripts/acp.ts
+@@ -11,6 +11,9 @@ const rl = createReadlineInterface();
+ 
+ async function main(): Promise<void> {
+   try {
++    // Sync before building or committing so we never commit on top of an outdated branch
++    await ensureGitSync();
++
+     if (process.argv.includes('-b')) {
+       console.log('Building...');
+       gitExec('yarn build');
+@@ -32,9 +35,6 @@ async function main(): Promise<void> {
+     // get current branch name
+     const currentBranch = gitOutput('git rev-parse --abbrev-ref HEAD');
+ 
+-    // Ensure Git is synchronized before pushing
+-    await ensureGitSync();
+-
+     try {
+       gitExec(`git push origin ${currentBranch}`);
+       console.log('Commit and push successful.');
 diff --git a/scripts/constants.ts b/scripts/constants.ts
 index 47c28c0..cf2dc71 100644
 --- a/scripts/constants.ts
@@ -59,8 +83,56 @@ index 4fd5b0c..4fdfaa5 100644
            // if real or build
            if (isProd) {
              if (process.argv.includes('-r') || process.argv.includes('real')) {
+diff --git a/scripts/release.ts b/scripts/release.ts
+index 4126ce7..58920e3 100644
+--- a/scripts/release.ts
++++ b/scripts/release.ts
+@@ -1,4 +1,4 @@
+-import { writeFile, stat } from 'fs/promises';
++import { readFile, writeFile, stat } from 'fs/promises';
+ import dedent from 'dedent';
+ import { join } from 'path';
+ import {
+@@ -58,7 +58,16 @@ async function handleExistingTag(tag: string): Promise<boolean> {
+ }
+ 
+ async function createTag(): Promise<void> {
+-  const currentVersion = process.env.npm_package_version;
++  // Sync before reading version, committing, or tagging to avoid merge conflicts
++  try {
++    await ensureGitSync();
++  } catch {
++    rl.close();
++    return;
++  }
++
++  const pkg = JSON.parse(await readFile('package.json', 'utf8'));
++  const currentVersion = pkg.version || process.env.npm_package_version;
+   const tag = `${currentVersion}`;
+ 
+   await checkOrCreateFile(body);
+@@ -91,10 +100,6 @@ async function doNextSteps(message: string, tag: string): Promise<void> {
+     const status = gitOutput('git status --porcelain');
+     if (status) {
+       gitExec('git commit -m "update tag description"');
+-
+-      // Ensure Git is synchronized before pushing
+-      await ensureGitSync();
+-
+       gitExec('git push');
+     }
+   } catch (error: unknown) {
+@@ -108,8 +113,6 @@ async function doNextSteps(message: string, tag: string): Promise<void> {
+     console.log('Fixed');
+     gitExec(`git tag -a ${tag} ${tagMessage}`);
+   }
+-  // Ensure Git is synchronized before pushing tag
+-  await ensureGitSync();
+ 
+   gitExec(`git push origin ${tag}`);
+   console.log(`Release ${tag} pushed to repo.`);
 diff --git a/scripts/update-version.ts b/scripts/update-version.ts
-index b5569fe..85e55ad 100644
+index b5569fe..422f3cf 100644
 --- a/scripts/update-version.ts
 +++ b/scripts/update-version.ts
 @@ -68,7 +68,7 @@ async function updateJsonFile(
@@ -72,3 +144,53 @@ index b5569fe..85e55ad 100644
    } catch (error) {
      console.error(
        `Error updating ${filename}:`,
+@@ -100,7 +100,12 @@ async function updateManifestVersions(targetVersion: string): Promise<void> {
+ 
+ async function updateVersion(): Promise<void> {
+   try {
+-    const currentVersion = process.env.npm_package_version || '1.0.0';
++    // Sync with remote BEFORE reading or modifying any files so we never
++    // bump version on top of an outdated branch and trigger a merge conflict.
++    await ensureGitSync();
++
++    const pkg = JSON.parse(await readFile('package.json', 'utf8'));
++    const currentVersion = pkg.version || process.env.npm_package_version || '1.0.0';
+     const targetVersion = await getTargetVersion(currentVersion);
+ 
+     if (!targetVersion) {
+@@ -127,9 +132,6 @@ async function updateVersion(): Promise<void> {
+     }
+ 
+     try {
+-      // Ensure Git is synchronized before pushing
+-      await ensureGitSync();
+-
+       gitExec('git push');
+       console.log(`Version successfully updated to ${targetVersion} and pushed.`);
+     } catch (pushError) {
+diff --git a/scripts/utils.ts b/scripts/utils.ts
+index 1521dc6..c4b8fe0 100644
+--- a/scripts/utils.ts
++++ b/scripts/utils.ts
+@@ -169,16 +169,17 @@ export async function ensureGitSync(): Promise<void> {
+     const status = gitOutput('git status --porcelain -b');
+ 
+     if (status.includes('behind')) {
+-      console.log('📥 Branch behind remote. Pulling changes...');
+-      gitExec('git pull');
+-      console.log('✅ Successfully pulled remote changes');
++      console.log('📥 Branch behind remote. Fast-forwarding...');
++      gitExec('git pull --ff-only');
++      console.log('✅ Successfully synchronized with remote');
+     } else {
+       console.log('✅ Repository is synchronized with remote');
+     }
+   } catch (error: unknown) {
+     console.error(
+-      `❌ Git sync failed: ${error instanceof Error ? error.message : String(error)}`
++      `❌ Git sync failed (fast-forward not possible): ${error instanceof Error ? error.message : String(error)}`
+     );
++    console.error("💡 Run 'git status' and sync your branch manually before retrying.");
+     throw error;
+   }
+ }
