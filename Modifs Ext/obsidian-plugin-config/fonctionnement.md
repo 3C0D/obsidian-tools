@@ -54,6 +54,11 @@ Mémo court et structuré pour ne pas avoir à relire tout le dépôt `3C0D/obsi
 - **`templates/eslint.config.mts` + `templates/package.json.template`** : ajout de `eslint-plugin-import` (`^2.32.0`) et des 4 règles `import/*`.
 - **`templates/scripts/esbuild.config.ts`** : garde `if (result.errors.length > 0) return;` dans `onEnd`.
 - **`templates/package.json.template` + `scripts/inject-core.ts`** : `"node": ">=22.0.0"` (copié aussi dans `updatePackageJson()`), `"lint": "eslint ."`, `"lint:fix": "eslint . --fix"`.
+- **`templates/.gitattributes`** : ajout de `*.patch text eol=lf`.
+- **`scripts/inject-core.ts`** :
+  - `cleanOldLintFiles()` appelé uniquement si `eslint.config.mts` est accepté ;
+  - `ensurePluginConfigClean()` demande confirmation `[Y/n]` avant `git push` (commit local toujours automatique) ;
+  - `injectScripts()` réutilise `buildFileList(targetPath)` (plus de liste dupliquée).
 
 ### Vérifié et OK dans les derniers commits (`b0d8389` → `8e7be5d`)
 - `92f2954` : passage propre aux fonctions asynchrones `fs/promises` + correction des imports manquants `unlink`/`rm` et d’un typage TS dans le template JS de `build-npm.ts`.
@@ -62,9 +67,4 @@ Mémo court et structuré pour ne pas avoir à relire tout le dépôt `3C0D/obsi
 - Version alignée à `1.7.6` dans `package.json` et `bin/obsidian-inject.js`.
 
 ### Points encore à décider (un par un)
-1. **`templates/.gitattributes`** : ajouter `*.patch text eol=lf` (évite les soucis Windows `CRLF`/`LF`).
-2. **`scripts/inject-core.ts`** :
-   - ne supprimer les anciens fichiers ESLint que si la mise à jour de `eslint.config.mts` est acceptée ;
-   - revoir l’auto-commit/push silencieux de `ensurePluginConfigClean()` ;
-   - factoriser la liste de fichiers dupliquée entre `buildFileList()` et `injectScripts()`.
-3. **`templates/scripts/utils.ts`** *(mineur)* : `.obsidian` codé en dur pour le coffre de dev (`copyFilesToTargetDir` / `getVaultPath`).
+1. **`templates/scripts/utils.ts`** *(mineur)* : `.obsidian` codé en dur pour le coffre de dev (`copyFilesToTargetDir` / `getVaultPath`).

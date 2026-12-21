@@ -11,12 +11,12 @@ Pour chaque dépôt modifié, on crée un sous-dossier dédié contenant **uniqu
 
 Contenu actuel :
 - `obsidian-plugin-config/` — pour **`3C0D/obsidian-plugin-config`** :
-  - `changes.patch` — correctifs cumulés (`\n` JSON, `--yes`/`-y`, `.gitignore`, `@electron/remote`, `noImplicitThis`, `.prettierignore`, `release.yml`, `eslint-plugin-import`, `esbuild onEnd`, `node >=22` + `engines.node`, `eslint .`).
+  - `changes.patch` — correctifs cumulés (`\n` JSON, `--yes`/`-y`, `.gitignore`, `@electron/remote`, `noImplicitThis`, `.prettierignore`, `release.yml`, `eslint-plugin-import`, `esbuild onEnd`, `node >=22` + `engines.node`, `eslint .`, `*.patch` LF, `inject-core.ts`).
   - `fonctionnement.md` — schéma, flux `.env` et points restants à décider.
   - `idees.md` — évolutions futures à étudier plus tard (ex. section `Development` dans `README.md`).
 - `vault-name/changes.patch` — correctif `prettier:fix` pour **`3C0D/Obsidian-Vault-Name-in-Status-Bar`** (déjà poussé en `104aca2`).
 - `qps/` — pour **`3C0D/obsidian-quick-plugin-switcher`** :
-  - `changes.patch` — alignement config temporaire (`@electron/remote`, `esbuild onEnd`, `\n` dans `update-version.ts`, `node >=22`, `eslint .`).
+  - `changes.patch` — alignement config temporaire (`@electron/remote`, `esbuild onEnd`, `\n` dans `update-version.ts`, `node >=22`, `eslint .`, `*.patch` LF).
   - `Quick Plugin Switcher.md` — corrections techniques (Electron / `@electron/remote`, détection `obsidian.json`).
   - `Transfert Config vers QPS.md` — améliorations fonctionnelles reprises d’`obsidian-tools` (sélection `code`/`data.json`, alertes plugins dev, fusion JSON).
 - `securite-fichiers.md` — règles de sécurité réutilisables (`copy`, `move`, symlinks, `COPYFILE_EXCL`, modales).

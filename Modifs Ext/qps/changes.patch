@@ -1,3 +1,12 @@
+diff --git a/.gitattributes b/.gitattributes
+index 52dec47..23d2e5c 100644
+--- a/.gitattributes
++++ b/.gitattributes
+@@ -2,3 +2,4 @@
+ * text=auto eol=lf
+ *.ts text eol=lf
+ *.json text eol=lf
++*.patch text eol=lf
 diff --git a/package.json b/package.json
 index 2b32709..cc3da65 100644
 --- a/package.json
