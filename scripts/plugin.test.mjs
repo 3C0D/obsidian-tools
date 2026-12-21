@@ -226,6 +226,25 @@ async function runTests() {
 			assert.equal(fs.lstatSync(path.join(destDir, 'broken.txt')).isSymbolicLink(), true);
 			assert.equal(fs.lstatSync(path.join(destDir, 'loop')).isSymbolicLink(), true);
 
+			// Overwriting an existing file with a symlink preserves the old file if symlink() fails
+			const origSymlink = fs.promises.symlink;
+			const targetExisting = path.join(tmp, 'keep-on-fail.txt');
+			fs.writeFileSync(targetExisting, 'original-data');
+			fs.promises.symlink = async () => {
+				const err = new Error('Simulated Windows symlink EPERM');
+				err.code = 'EPERM';
+				throw err;
+			};
+			try {
+				await assert.rejects(
+					() => desktopFs.copy(path.join(srcDir, 'link-a.txt'), targetExisting, { overwrite: true }),
+					/EPERM|Simulated Windows/
+				);
+			} finally {
+				fs.promises.symlink = origSymlink;
+			}
+			assert.equal(fs.readFileSync(targetExisting, 'utf8'), 'original-data');
+
 			// Move same file via symlink must be a no-op and preserve contents
 			const realFile = path.join(tmp, 'real.txt');
 			fs.writeFileSync(realFile, 'keep-me');
