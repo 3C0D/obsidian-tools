@@ -35,19 +35,7 @@ Applique les corrections préparées dans le dépôt 3C0D/obsidian-tools, branch
 6. Montre-moi le diff final avant de committer.
 ```
 
-> **Note** : si la PR #2 est déjà mergée dans `master`, utilise `master` comme branche (la branche de travail `arena/...` pourrait être supprimée après le merge).
-
-### Exemple prêt à coller pour `Obsidian-Vault-Name-in-Status-Bar`
-
-```text
-Applique les corrections préparées dans le dépôt 3C0D/obsidian-tools, branche `arena/aebcdba1-obsidian-tools` (commit `c9cf125`), dossier `Modifs Ext/vault-name/`.
-
-1. Clone cette branche dans `/tmp/ot` (`git clone --depth 1 -b arena/aebcdba1-obsidian-tools https://github.com/3C0D/obsidian-tools.git /tmp/ot`).
-2. Vérifie le patch (`git apply --check "/tmp/ot/Modifs Ext/vault-name/changes.patch"`), puis applique-le avec `git apply`.
-3. Supprime `/tmp/ot`.
-4. Lance `yarn build` et `yarn lint`.
-5. Montre-moi le diff final.
-```
+> **Note** : si la PR est déjà mergée dans `master`, utilise `master` comme branche (la branche de travail `arena/...` pourrait être supprimée après le merge).
 
 ---
 
