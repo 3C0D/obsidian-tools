@@ -1,8 +1,5 @@
 import { App, FileSystemAdapter, Notice, Platform } from 'obsidian';
 import { desktopFs, getNodeOs, getNodePath } from './desktop-node.ts';
-import { VaultChooser } from './vaultsModal.ts';
-import { migrateProfile } from './migratetProfile.ts';
-import type Tools from './main.ts';
 
 interface OpenDialogResult {
 	canceled: boolean;
@@ -318,14 +315,4 @@ export function getTransferErrorMessage(
 		return `"${name}": destination file already exists (possibly from sync). Operation cancelled, please try again.`;
 	}
 	return `Failed to ${move ? 'move' : 'copy'} "${name}". Operation cancelled, please try again.`;
-}
-
-export function showVaultChooserModal(this: Tools, app: App, isImport: boolean): void {
-	if (Platform.isMobile) return;
-
-	new VaultChooser(app, isImport, (result) => {
-		migrateProfile(this, app, isImport, result).catch((error) => {
-			console.error(`Error during ${isImport ? 'import' : 'export'}:`, error);
-		});
-	}).open();
 }

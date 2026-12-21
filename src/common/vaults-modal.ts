@@ -1,6 +1,8 @@
-import { Modal, App, Setting } from 'obsidian';
-import { getNodePath } from './desktop-node.ts';
-import { getVaultPaths } from './utils.ts';
+import { App, Modal, Platform, Setting } from 'obsidian';
+import { getNodePath } from '../desktop-node.ts';
+import type Tools from '../main.ts';
+import { migrateProfile } from '../migratetProfile.ts';
+import { getVaultPaths } from '../utils.ts';
 
 export class VaultChooser extends Modal {
 	result: string;
@@ -86,4 +88,14 @@ export class VaultChooser extends Modal {
 			}
 		});
 	}
+}
+
+export function showVaultChooserModal(this: Tools, app: App, isImport: boolean): void {
+	if (Platform.isMobile) return;
+
+	new VaultChooser(app, isImport, (result) => {
+		migrateProfile(this, app, isImport, result).catch((error) => {
+			console.error(`Error during ${isImport ? 'import' : 'export'}:`, error);
+		});
+	}).open();
 }

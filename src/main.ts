@@ -1,7 +1,7 @@
 import { Platform, Plugin } from 'obsidian';
 import { ToolsSettingTab } from './settings.ts';
 import { DEFAULT_SETTINGS } from './types/variables.ts';
-import { showVaultChooserModal } from './utils.ts';
+import { showVaultChooserModal } from './common/vaults-modal.ts';
 import type { ToolsSettings } from 'obsidian-typings';
 import { registerOutOfVault } from './move-ou-from-vault/move-out-menus.ts';
 import { addImportToVault } from './import-to-vault/import-to-vault.ts';
