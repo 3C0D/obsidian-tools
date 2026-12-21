@@ -44,10 +44,16 @@ Mémo court et structuré pour ne pas avoir à relire tout le dépôt `3C0D/obsi
 ## 3. État des corrections (`changes.patch`)
 
 ### Déjà dans `Modifs Ext/obsidian-plugin-config/changes.patch`
-- **Saut de ligne final (`\n`) sur 4 `JSON.stringify`** (`scripts/inject-core.ts` ×2, `scripts/update-version-config.ts`, `templates/scripts/update-version.ts`) → évite les warnings `prettier` sur `manifest.json`, `package.json`, `versions.json`, `.injection-info.json`.
-- **Retour de `--yes` / `-y`** dans `scripts/build-npm.ts` et `bin/obsidian-inject.js` (le commit `92f2954` avait remis `--no` / `-n` par erreur, cassant le README et la tâche VS Code `obsidian-inject --yes`).
+- **Saut de ligne final (`\n`) sur 4 `JSON.stringify`** (`scripts/inject-core.ts` ×2, `scripts/update-version-config.ts`, `templates/scripts/update-version.ts`).
+- **Retour de `--yes` / `-y`** dans `scripts/build-npm.ts` et `bin/obsidian-inject.js`.
 - **`templates/gitignore.template`** : ajout de `.env`, `.env.local` et `!.vscode/extensions.json`.
 - **`templates/scripts/constants.ts`** : ajout de `'@electron/remote'` dans `EXTERNAL_DEPS`.
+- **`templates/tsconfig.json.template`** : ajout de `"noImplicitThis": true`.
+- **`templates/.prettierignore`** : ajout de `data.json`.
+- **`templates/.github/workflows/release.yml`** : `yarn install --frozen-lockfile` et commentaire sur `artifactErrorsFailBuild: false`.
+- **`templates/eslint.config.mts` + `templates/package.json.template`** : ajout de `eslint-plugin-import` (`^2.32.0`) et des 4 règles `import/*`.
+- **`templates/scripts/esbuild.config.ts`** : garde `if (result.errors.length > 0) return;` dans `onEnd`.
+- **`templates/package.json.template` + `scripts/inject-core.ts`** : `"node": ">=22.0.0"` (copié aussi dans `updatePackageJson()`), `"lint": "eslint ."`, `"lint:fix": "eslint . --fix"`.
 
 ### Vérifié et OK dans les derniers commits (`b0d8389` → `8e7be5d`)
 - `92f2954` : passage propre aux fonctions asynchrones `fs/promises` + correction des imports manquants `unlink`/`rm` et d’un typage TS dans le template JS de `build-npm.ts`.
@@ -56,11 +62,9 @@ Mémo court et structuré pour ne pas avoir à relire tout le dépôt `3C0D/obsi
 - Version alignée à `1.7.6` dans `package.json` et `bin/obsidian-inject.js`.
 
 ### Points encore à décider (un par un)
-1. **`templates/scripts/esbuild.config.ts`** : dans `onEnd`, ne copier / recharger Obsidian que si `result.errors.length === 0`.
-2. **`templates/package.json.template`** : remplacer `eslint . --ext .ts` par `eslint .` (ESLint 9 flat config) et passer `node` à `>=20.0.0`.
-3. **`templates/.gitattributes`** : ajouter `*.patch text eol=lf` (évite les soucis Windows `CRLF`/`LF`).
-4. **`scripts/inject-core.ts`** :
+1. **`templates/.gitattributes`** : ajouter `*.patch text eol=lf` (évite les soucis Windows `CRLF`/`LF`).
+2. **`scripts/inject-core.ts`** :
    - ne supprimer les anciens fichiers ESLint que si la mise à jour de `eslint.config.mts` est acceptée ;
    - revoir l’auto-commit/push silencieux de `ensurePluginConfigClean()` ;
    - factoriser la liste de fichiers dupliquée entre `buildFileList()` et `injectScripts()`.
-5. **`templates/scripts/utils.ts`** *(mineur)* : `.obsidian` codé en dur pour le coffre de dev (`copyFilesToTargetDir` / `getVaultPath`).
+3. **`templates/scripts/utils.ts`** *(mineur)* : `.obsidian` codé en dur pour le coffre de dev (`copyFilesToTargetDir` / `getVaultPath`).

@@ -1,0 +1,65 @@
+diff --git a/package.json b/package.json
+index 2b32709..cc3da65 100644
+--- a/package.json
++++ b/package.json
+@@ -16,8 +16,8 @@
+     "r": "tsx scripts/release.ts",
+     "help": "tsx scripts/help.ts",
+     "h": "tsx scripts/help.ts",
+-    "lint": "eslint . --ext .ts",
+-    "lint:fix": "eslint . --ext .ts --fix",
++    "lint": "eslint .",
++    "lint:fix": "eslint . --fix",
+     "test:plugin-batch": "tsx scripts/test-plugin-batch.ts",
+     "test:plugin-zip": "tsx scripts/test-plugin-zip.ts",
+     "test:dev-plugin": "tsx scripts/test-dev-plugin.ts",
+@@ -69,7 +69,8 @@
+   },
+   "engines": {
+     "npm": "please-use-yarn",
+-    "yarn": ">=1.22.0"
++    "yarn": ">=1.22.0",
++    "node": ">=22.0.0"
+   },
+   "type": "module"
+ }
+\ No newline at end of file
+diff --git a/scripts/constants.ts b/scripts/constants.ts
+index 47c28c0..cf2dc71 100644
+--- a/scripts/constants.ts
++++ b/scripts/constants.ts
+@@ -3,6 +3,7 @@ import builtins from 'builtin-modules';
+ export const EXTERNAL_DEPS = [
+   'obsidian',
+   'electron',
++  '@electron/remote',
+   '@codemirror/autocomplete',
+   '@codemirror/collab',
+   '@codemirror/commands',
+diff --git a/scripts/esbuild.config.ts b/scripts/esbuild.config.ts
+index 4fd5b0c..4fdfaa5 100644
+--- a/scripts/esbuild.config.ts
++++ b/scripts/esbuild.config.ts
+@@ -70,7 +70,8 @@ async function createBuildContext(
+     {
+       name: 'copy-to-plugins-folder',
+       setup: (build: esbuild.PluginBuild): void => {
+-        build.onEnd(async () => {
++        build.onEnd(async (result) => {
++          if (result.errors.length > 0) return;
+           // if real or build
+           if (isProd) {
+             if (process.argv.includes('-r') || process.argv.includes('real')) {
+diff --git a/scripts/update-version.ts b/scripts/update-version.ts
+index b5569fe..85e55ad 100644
+--- a/scripts/update-version.ts
++++ b/scripts/update-version.ts
+@@ -68,7 +68,7 @@ async function updateJsonFile(
+   try {
+     const content = JSON.parse(await readFile(filename, 'utf8'));
+     updateFn(content);
+-    await writeFile(filename, JSON.stringify(content, null, '  '));
++    await writeFile(filename, JSON.stringify(content, null, '  ') + '\n');
+   } catch (error) {
+     console.error(
+       `Error updating ${filename}:`,
