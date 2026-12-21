@@ -59,6 +59,7 @@ Mémo court et structuré pour ne pas avoir à relire tout le dépôt `3C0D/obsi
   - `cleanOldLintFiles()` appelé uniquement si `eslint.config.mts` est accepté ;
   - `ensurePluginConfigClean()` demande confirmation `[Y/n]` avant `git push` (commit local toujours automatique) ;
   - `injectScripts()` réutilise `buildFileList(targetPath)` (plus de liste dupliquée).
+- **`templates/env.template` + `templates/scripts/utils.ts`** : `getConfigDir()` lit `CONFIG_DIR` si défini (sinon `.obsidian`), avec `# CONFIG_DIR=.obsidian-desktop` commenté par défaut.
 
 ### Vérifié et OK dans les derniers commits (`b0d8389` → `8e7be5d`)
 - `92f2954` : passage propre aux fonctions asynchrones `fs/promises` + correction des imports manquants `unlink`/`rm` et d’un typage TS dans le template JS de `build-npm.ts`.
