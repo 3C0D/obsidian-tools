@@ -85,6 +85,16 @@ On n’écrit jamais ce fichier à la main : on modifie le code normalement, pui
 
 ---
 
+## Comment on prépare le transfert dans Arena
+
+Dans cette session, pour préparer les corrections sans jamais toucher au vrai dépôt :
+1. On clone le dépôt cible dans un dossier temporaire `/tmp/<nom-court>` (hors de ce projet, donc rien n’apparaît dans Git).
+2. On modifie les fichiers dans `/tmp/<nom-court>` et on vérifie que tout compile (`tsc`, `eslint`, build `esbuild`).
+3. On génère **`changes.patch`** avec `git diff > changes.patch`, puis on supprime `/tmp/<nom-court>`.
+4. En pratique, **le fichier `changes.patch` seul suffit** pour transférer les modifications. Copier aussi les fichiers complets modifiés dans `Modifs Ext/<nom-court>/` reste optionnel (utile seulement en secours si `git apply` rencontre un conflit ou pour relire un fichier entier plus facilement).
+
+---
+
 ## Mémo rapide (pièges à éviter)
 
 - Toujours tester avec **`git apply --check`** avant d’appliquer.
