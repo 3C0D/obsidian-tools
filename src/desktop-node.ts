@@ -224,6 +224,9 @@ async function copy(
 	}
 
 	if (srcLstats.isDirectory()) {
+		if (visitedDirs.size === 0 && (await isDescendantPath(src, dest))) {
+			throw new Error(`Cannot copy directory "${src}" into itself ("${dest}")`);
+		}
 		const canonicalSrc = await canonicalizePath(src);
 		if (visitedDirs.has(canonicalSrc)) {
 			return;

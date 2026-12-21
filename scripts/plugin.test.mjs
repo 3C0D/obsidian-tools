@@ -240,6 +240,12 @@ async function runTests() {
 			);
 			assert.equal(fs.readFileSync(path.join(tmp, 'real-dir', 'f.txt'), 'utf8'), 'important');
 
+			// Copy directory into nonexistent child via symlink must throw and keep source
+			await assert.rejects(
+				() => desktopFs.copy(path.join(tmp, 'real-dir'), path.join(dirLink, 'copy-sub'), { overwrite: true }),
+				/Cannot copy directory/
+			);
+
 			// Move directory into nonexistent child via symlink must throw and keep source
 			await assert.rejects(
 				() => desktopFs.move(path.join(tmp, 'real-dir'), path.join(dirLink, 'new-sub'), { overwrite: true }),
