@@ -125,9 +125,10 @@ class MigrateModal extends Modal {
 					destination,
 					null
 				);
+				if (this.resolved) return;
 				if (overwrites.length > 0) {
 					const confirmed = await this.confirmDevOverwrites(overwrites);
-					if (!confirmed) return;
+					if (!confirmed || this.resolved) return;
 				}
 			}
 
