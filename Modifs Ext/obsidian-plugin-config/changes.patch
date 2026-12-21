@@ -67,7 +67,7 @@ index 6553d45..604c15d 100644
    const pathArg = args.find(arg => !arg.startsWith('-'));
  
 diff --git a/scripts/inject-core.ts b/scripts/inject-core.ts
-index f584194..0db407d 100644
+index f584194..b395dec 100644
 --- a/scripts/inject-core.ts
 +++ b/scripts/inject-core.ts
 @@ -124,6 +124,21 @@ export async function ensurePluginConfigClean(): Promise<void> {
@@ -92,7 +92,201 @@ index f584194..0db407d 100644
  
        try {
          gitExec(`git push origin ${branch}`, configRoot);
-@@ -464,145 +479,80 @@ export async function injectScripts(
+@@ -270,6 +285,35 @@ interface FileEntry {
+   src: string; // path relative to configRoot
+   dest: string; // absolute path in target plugin
+   mergeEnv?: boolean; // special .env merge logic
++  isReleaseWorkflow?: boolean; // comment-insensitive yarn test comparison
++  onlyIfDirMissing?: string; // relative dir name; inject only when missing
++}
++
++const RELEASE_TEST_COMMENT_RE =
++  /^[ \t]*# Uncomment to run tests before releasing[ \t]*\r?\n/gm;
++const RELEASE_TEST_LINE_RE = /^([ \t]*)#?[ \t]*yarn test[ \t]*$/gm;
++const RELEASE_TEST_ACTIVE_RE = /^[ \t]*yarn test[ \t]*$/m;
++const RELEASE_TEST_ANY_RE = /^[ \t]*#?[ \t]*yarn test[ \t]*$/m;
++
++/**
++ * Normalize release.yml content so commenting/uncommenting `yarn test`
++ * is ignored when comparing against the template.
++ */
++function normalizeReleaseYml(content: string): string {
++  return content
++    .replace(/\r\n/g, '\n')
++    .replace(RELEASE_TEST_COMMENT_RE, '')
++    .replace(RELEASE_TEST_LINE_RE, '$1yarn test');
++}
++
++/**
++ * Apply the user's choice for running `yarn test` inside release.yml.
++ */
++function applyReleaseTestPreference(template: string, enabled: boolean): string {
++  if (!enabled) return template;
++  return template
++    .replace(RELEASE_TEST_COMMENT_RE, '')
++    .replace(RELEASE_TEST_LINE_RE, '$1yarn test');
+ }
+ 
+ /**
+@@ -340,26 +384,35 @@ function buildFileList(targetPath: string): FileEntry[] {
+   for (const src of workflowFiles) {
+     entries.push({
+       src,
+-      dest: path.join(targetPath, src.replace('templates/', ''))
++      dest: path.join(targetPath, src.replace('templates/', '')),
++      isReleaseWorkflow: src.endsWith('/release.yml')
+     });
+   }
+ 
++  // Optional tests folder memo (only proposed when tests/ does not exist yet)
++  entries.push({
++    src: 'templates/tests/README.md',
++    dest: path.join(targetPath, 'tests', 'README.md'),
++    onlyIfDirMissing: 'tests'
++  });
++
+   return entries;
+ }
+ 
+ /**
+  * Compare source templates with existing target files.
+  * Prompt user only when content differs and file already exists.
+- * Returns the Set of dest paths approved for injection.
++ * Returns the approved destination paths and whether release.yml should run `yarn test`.
+  */
+ export async function diffAndPromptFiles(
+   targetPath: string,
+   autoConfirm: boolean
+-): Promise<Set<string>> {
++): Promise<{ approved: Set<string>; enableReleaseTests: boolean }> {
+   const rl = autoConfirm ? null : createReadlineInterface();
+   const configRoot = await findPluginConfigRoot();
+   const entries = buildFileList(targetPath);
+   const approved = new Set<string>();
++  let enableReleaseTests = false;
+ 
+   console.log(`\n🔍 Comparing files with existing content...`);
+ 
+@@ -381,9 +434,41 @@ export async function diffAndPromptFiles(
+       continue;
+     }
+ 
+-    // Target doesn't exist yet → inject without prompting
++    // Optional folder memo: never touch if the directory already exists
++    if (entry.onlyIfDirMissing) {
++      const dirPath = path.join(targetPath, entry.onlyIfDirMissing);
++      if (await isValidPath(dirPath)) {
++        continue;
++      }
++      const relDest = path.relative(targetPath, entry.dest).replace(/\\/g, '/');
++      if (autoConfirm) {
++        console.log(`   ✅ ${relDest} (will be created)`);
++        approved.add(entry.dest);
++      } else {
++        const createMemo = await askConfirmation(
++          `   Create ${entry.onlyIfDirMissing}/ folder with a short README.md memo?`,
++          rl!
++        );
++        if (createMemo) {
++          approved.add(entry.dest);
++        } else {
++          console.log(`   ⏭️  Skipped ${relDest}`);
++        }
++      }
++      continue;
++    }
++
++    // Target doesn't exist yet → inject without prompting (except release test choice)
+     if (!(await isValidPath(entry.dest))) {
+       approved.add(entry.dest);
++      if (entry.isReleaseWorkflow) {
++        enableReleaseTests = autoConfirm
++          ? true
++          : await askConfirmation(
++              '   Enable "yarn test" during GitHub release? (if no, added commented out)',
++              rl!
++            );
++      }
+       continue;
+     }
+ 
+@@ -413,8 +498,12 @@ export async function diffAndPromptFiles(
+ 
+     const destContent = await readFile(entry.dest, 'utf8');
+ 
+-    // Identical → skip silently
+-    if (srcContent === destContent) {
++    // Identical → skip silently (ignoring commented vs uncommented `yarn test` in release.yml)
++    const isUnchanged = entry.isReleaseWorkflow
++      ? normalizeReleaseYml(srcContent) === normalizeReleaseYml(destContent)
++      : srcContent === destContent;
++
++    if (isUnchanged) {
+       console.log(
+         `   ✅ ${path.relative(targetPath, entry.dest).replace(/\\/g, '/')} (unchanged)`
+       );
+@@ -425,20 +514,36 @@ export async function diffAndPromptFiles(
+     hasChanges = true;
+     const relDest = path.relative(targetPath, entry.dest);
+ 
++    let shouldUpdate = autoConfirm;
+     if (autoConfirm) {
+       console.log(`   ✅ ${relDest.replace(/\\/g, '/')} (will be updated)`);
+-      approved.add(entry.dest);
+     } else {
+-      const update = await askConfirmation(
++      shouldUpdate = await askConfirmation(
+         `   Update ${relDest.replace(/\\/g, '/')}? (content differs)`,
+         rl!
+       );
+-      if (update) {
+-        approved.add(entry.dest);
+-      } else {
++      if (!shouldUpdate) {
+         console.log(`   ⏭️  Kept existing ${relDest.replace(/\\/g, '/')}`);
+       }
+     }
++
++    if (shouldUpdate) {
++      approved.add(entry.dest);
++      if (entry.isReleaseWorkflow) {
++        const normalizedDest = destContent.replace(/\r\n/g, '\n');
++        if (RELEASE_TEST_ANY_RE.test(normalizedDest)) {
++          // Preserve existing commented/uncommented choice on update
++          enableReleaseTests = RELEASE_TEST_ACTIVE_RE.test(normalizedDest);
++        } else {
++          enableReleaseTests = autoConfirm
++            ? true
++            : await askConfirmation(
++                '   Enable "yarn test" during GitHub release? (if no, added commented out)',
++                rl!
++              );
++        }
++      }
++    }
+   }
+ 
+   if (!hasChanges) {
+@@ -446,7 +551,7 @@ export async function diffAndPromptFiles(
+   }
+ 
+   if (rl) rl.close();
+-  return approved;
++  return { approved, enableReleaseTests };
+ }
+ 
+ /**
+@@ -454,7 +559,8 @@ export async function diffAndPromptFiles(
+  */
+ export async function injectScripts(
+   targetPath: string,
+-  approvedDests: Set<string>
++  approvedDests: Set<string>,
++  enableReleaseTests: boolean = false
+ ): Promise<void> {
+   const scriptsPath = path.join(targetPath, 'scripts');
+ 
+@@ -464,145 +570,84 @@ export async function injectScripts(
    }
  
    await cleanOldScripts(scriptsPath, approvedDests);
@@ -208,21 +402,7 @@ index f584194..0db407d 100644
 -              const key = m[1].trim();
 -              const val = existingVals[key] ?? m[2].trim();
 -              return `${key}=${val}`;
--            }
--            return line;
--          })
--          .join('\n');
--        await writeFile(targetFile, merged, 'utf8');
--        console.log(`   ✅ ${destName} (values preserved)`);
--        continue;
--      }
- 
--      await writeFile(targetFile, templateContent, 'utf8');
--      console.log(`   ✅ ${destName}`);
--    } catch (error) {
--      console.error(`   ❌ Failed to inject ${destName}: ${error}`);
--    }
--  }
++
 +        const additions: string[] = [];
 +        const addedKeys: string[] = [];
 +        let lastComment: string | null = null;
@@ -243,20 +423,16 @@ index f584194..0db407d 100644
 +              if (lastComment) additions.push(lastComment);
 +              additions.push(line);
 +              addedKeys.push(key);
-+            }
+             }
+-            return line;
+-          })
+-          .join('\n');
+-        await writeFile(targetFile, merged, 'utf8');
+-        console.log(`   ✅ ${destName} (values preserved)`);
 +          }
 +          lastComment = null;
 +        }
- 
--  // Copy .vscode config files
--  for (const [src, destName] of Object.entries(configVscodeMap)) {
--    try {
--      const targetFile = path.join(targetPath, destName);
--      if (!approvedDests.has(targetFile)) continue;
--      const content = await copyFromLocal(src);
--      const targetDir = path.dirname(targetFile);
--      if (!(await isValidPath(targetDir))) {
--        await mkdir(targetDir, { recursive: true });
++
 +        if (additions.length === 0) {
 +          console.log(`   ✅ ${relDest} (unchanged)`);
 +        } else {
@@ -267,15 +443,36 @@ index f584194..0db407d 100644
 +          await writeFile(entry.dest, updated, 'utf8');
 +          console.log(`   ✅ ${relDest} (added: ${addedKeys.join(', ')})`);
 +        }
-+        continue;
+         continue;
        }
+ 
+-      await writeFile(targetFile, templateContent, 'utf8');
+-      console.log(`   ✅ ${destName}`);
+-    } catch (error) {
+-      console.error(`   ❌ Failed to inject ${destName}: ${error}`);
+-    }
+-  }
++      const contentToWrite = entry.isReleaseWorkflow
++        ? applyReleaseTestPreference(templateContent, enableReleaseTests)
++        : templateContent;
+ 
+-  // Copy .vscode config files
+-  for (const [src, destName] of Object.entries(configVscodeMap)) {
+-    try {
+-      const targetFile = path.join(targetPath, destName);
+-      if (!approvedDests.has(targetFile)) continue;
+-      const content = await copyFromLocal(src);
+-      const targetDir = path.dirname(targetFile);
+-      if (!(await isValidPath(targetDir))) {
+-        await mkdir(targetDir, { recursive: true });
+-      }
 -      await writeFile(targetFile, content, 'utf8');
 -      console.log(`   ✅ ${destName}`);
 -    } catch (error) {
 -      console.error(`   ❌ Failed to inject ${destName}: ${error}`);
 -    }
 -  }
- 
+-
 -  console.log(`\n📥 Copying GitHub workflows from local files...`);
 -  for (const workflowFile of workflowFiles) {
 -    try {
@@ -289,7 +486,7 @@ index f584194..0db407d 100644
 -      }
 -      await writeFile(targetFile, content, 'utf8');
 -      console.log(`   ✅ ${relativePath}`);
-+      await writeFile(entry.dest, templateContent, 'utf8');
++      await writeFile(entry.dest, contentToWrite, 'utf8');
 +      console.log(`   ✅ ${relDest}`);
      } catch (error) {
 -      console.error(`   ❌ Failed to inject ${workflowFile}: ${error}`);
@@ -297,7 +494,7 @@ index f584194..0db407d 100644
      }
    }
  }
-@@ -658,9 +608,10 @@ export async function updatePackageJson(targetPath: string): Promise<void> {
+@@ -658,9 +703,10 @@ export async function updatePackageJson(targetPath: string): Promise<void> {
      if (!packageJson.engines) packageJson.engines = {};
      packageJson.engines.npm = templatePkg.engines.npm;
      packageJson.engines.yarn = templatePkg.engines.yarn;
@@ -309,7 +506,7 @@ index f584194..0db407d 100644
      console.log(
        `   ✅ Updated package.json (${addedDeps} new, ${updatedDeps} updated dependencies)`
      );
-@@ -701,7 +652,7 @@ export async function createInjectionInfo(targetPath: string): Promise<void> {
+@@ -701,7 +747,7 @@ export async function createInjectionInfo(targetPath: string): Promise<void> {
      injectorName: 'obsidian-plugin-config'
    };
    const infoPath = path.join(targetPath, '.injection-info.json');
@@ -318,6 +515,22 @@ index f584194..0db407d 100644
    console.log(`   ✅ Created injection info file (.injection-info.json)`);
  }
  
+@@ -828,10 +874,13 @@ export async function performInjection(
+ ): Promise<void> {
+   console.log(`\n🚀 Starting injection process...`);
+   try {
+-    const approvedDests = await diffAndPromptFiles(targetPath, autoConfirm);
++    const { approved: approvedDests, enableReleaseTests } = await diffAndPromptFiles(
++      targetPath,
++      autoConfirm
++    );
+     await cleanNpmArtifactsIfNeeded(targetPath);
+     await ensureTsxInstalled(targetPath);
+-    await injectScripts(targetPath, approvedDests);
++    await injectScripts(targetPath, approvedDests, enableReleaseTests);
+ 
+     console.log(`\n📦 Updating package.json...`);
+     await updatePackageJson(targetPath);
 diff --git a/scripts/update-version-config.ts b/scripts/update-version-config.ts
 index 9fb651d..400574e 100644
 --- a/scripts/update-version-config.ts
@@ -341,19 +554,21 @@ index 52dec47..23d2e5c 100644
  *.json text eol=lf
 +*.patch text eol=lf
 diff --git a/templates/.github/workflows/release.yml b/templates/.github/workflows/release.yml
-index a62c301..cb59b75 100644
+index a62c301..5e2ea73 100644
 --- a/templates/.github/workflows/release.yml
 +++ b/templates/.github/workflows/release.yml
-@@ -28,7 +28,7 @@ jobs:
+@@ -28,7 +28,9 @@ jobs:
        - name: Build
          id: build
          run: |
 -          yarn install
 +          yarn install --frozen-lockfile
++          # Uncomment to run tests before releasing
++          # yarn test
            yarn build
  
        # Create the release on GitHub
-@@ -41,6 +41,7 @@ jobs:
+@@ -41,6 +43,7 @@ jobs:
          with:
            allowUpdates: true
            generateReleaseNotes: true
@@ -411,10 +626,10 @@ index b871049..769f71e 100644
 +# Local REST API key for auto-reload after yarn real (enable HTTP server in plugin settings)
  OBSIDIAN_REST_API_KEY=your_api_key_here
 diff --git a/templates/eslint.config.mts b/templates/eslint.config.mts
-index 7c1a876..4c0279e 100644
+index 7c1a876..08b7162 100644
 --- a/templates/eslint.config.mts
 +++ b/templates/eslint.config.mts
-@@ -1,6 +1,6 @@
+@@ -1,13 +1,13 @@
  import * as typescriptEslintParser from "@typescript-eslint/parser";
  import typescriptEslintPlugin from "@typescript-eslint/eslint-plugin";
 -import "eslint-import-resolver-typescript";
@@ -422,6 +637,14 @@ index 7c1a876..4c0279e 100644
  import type {
    Linter
  } from "eslint";
+ 
+ const configs: Linter.Config[] = [
+   {
+-    ignores: ["eslint.config.mts", "scripts/**"]
++    ignores: ["eslint.config.mts", "scripts/**", "tests/**"]
+   },
+   {
+     files: ["**/*.ts"],
 @@ -25,7 +25,16 @@ const configs: Linter.Config[] = [
        }
      },
@@ -477,7 +700,7 @@ index cffba35..df9e17b 100644
  # Keep injection info for traceability
  # .injection-info.json should be committed to track injection version
 diff --git a/templates/package.json.template b/templates/package.json.template
-index ed34f04..8ab513c 100644
+index ed34f04..8deb77a 100644
 --- a/templates/package.json.template
 +++ b/templates/package.json.template
 @@ -3,7 +3,7 @@
@@ -489,7 +712,15 @@ index ed34f04..8ab513c 100644
    },
    "scripts": {
      "start": "yarn install && yarn dev",
-@@ -34,6 +34,7 @@
+@@ -20,6 +20,7 @@
+     "h": "tsx scripts/help.ts",
+     "lint": "eslint . --ext .ts",
+     "lint:fix": "eslint . --ext .ts --fix",
++    "test": "tsx --test \"tests/**/*.test.ts\"",
+     "prettier": "prettier --check '**/*.{ts,json}'",
+     "prettier:fix": "prettier --write '**/*.{ts,json}'"
+   },
+@@ -34,6 +35,7 @@
      "esbuild": "latest",
      "eslint": "latest",
      "eslint-import-resolver-typescript": "latest",
@@ -604,6 +835,17 @@ index 1521dc6..fc78ee2 100644
        'OBSIDIAN_REST_API_KEY=your_api_key_here'
      ].join('\n') + '\n';
    await writeFile(envPath, template);
+diff --git a/templates/tests/README.md b/templates/tests/README.md
+new file mode 100644
+index 0000000..e0e51ea
+--- /dev/null
++++ b/templates/tests/README.md
+@@ -0,0 +1,5 @@
++# Tests
++
++Put offline unit tests here as `*.test.ts` files using `node:test` and `node:assert/strict`.
++Run them all with `yarn test`.
++Keep network checks (e.g. fetching external APIs) outside `tests/`, in `scripts/`.
 diff --git a/templates/tsconfig.json.template b/templates/tsconfig.json.template
 index 41540d6..e3d0994 100644
 --- a/templates/tsconfig.json.template

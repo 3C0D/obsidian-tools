@@ -62,6 +62,11 @@ Mémo court et structuré pour ne pas avoir à relire tout le dépôt `3C0D/obsi
 - **`templates/env.template` + `templates/scripts/utils.ts`** : 1 ligne de commentaire par clé + `CONFIG_DIR=` vide par défaut ; `getConfigDir()` utilise la valeur si remplie, sinon `.obsidian`.
 - **`scripts/inject-core.ts` (fusion `.env` sélective)** : garde le `.env` existant intact (y compris les clés perso) et ajoute seulement les clés manquantes avec leur ligne de commentaire juste au-dessus.
 - **`templates/.vscode/settings.json`** : ajout du formateur Prettier par défaut pour `[json]`.
+- **Tests de base (`package.json.template`, `eslint.config.mts`, `release.yml`, `tests/README.md`, `inject-core.ts`)** :
+  - `"test": "tsx --test \"tests/**/*.test.ts\""` dans `templates/package.json.template` ;
+  - `"tests/**"` dans `ignores` de `templates/eslint.config.mts` ;
+  - `templates/.github/workflows/release.yml` inclut `# yarn test` commenté par défaut ; à la première création (ou si une ancienne version n’a pas encore `yarn test`), `inject-core.ts` demande s’il faut l’activer (`--yes` l’active automatiquement) ; lors des réinjections, la présence ou non du `#` est ignorée dans la comparaison (pas de fausse alerte), et en cas d’autre mise à jour de `release.yml`, ton choix actuel est conservé ;
+  - `templates/tests/README.md` (mémo de 4 lignes) créé uniquement si le dossier `tests/` n’existe pas encore (avec confirmation en mode normal, automatique en `--yes` ; jamais touché ensuite).
 
 ### Vérifié et OK dans les derniers commits (`b0d8389` → `8e7be5d`)
 - `92f2954` : passage propre aux fonctions asynchrones `fs/promises` + correction des imports manquants `unlink`/`rm` et d’un typage TS dans le template JS de `build-npm.ts`.
