@@ -3,7 +3,7 @@ import { ToolsSettingTab } from './settings.ts';
 import { DEFAULT_SETTINGS } from './types/variables.ts';
 import { showVaultChooserModal } from './common/vaults-modal.ts';
 import type { ToolsSettings } from 'obsidian-typings';
-import { registerOutOfVault } from './move-ou-from-vault/move-out-menus.ts';
+import { registerOutOfVault } from './move-out-from-vault/move-out-menus.ts';
 import { addImportToVault } from './import-to-vault/import-to-vault.ts';
 import { registerDeleteFoldersByName } from './delete-folders-by-name/delete-folders-by-name.ts';
 import { registerSearchFolders } from './search-folders/search-folders.ts';

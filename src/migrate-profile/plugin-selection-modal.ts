@@ -1,6 +1,6 @@
 import { App, ButtonComponent, Modal } from 'obsidian';
-import { desktopFs, getNodePath } from './desktop-node.ts';
-import { confirmDevPluginOverwrites } from './common/generic-confirm-modal.ts';
+import { desktopFs, getNodePath } from '../desktop-node.ts';
+import { confirmDevPluginOverwrites } from '../common/generic-confirm-modal.ts';
 
 export interface PluginTransferSelection {
 	codePluginIds: string[];

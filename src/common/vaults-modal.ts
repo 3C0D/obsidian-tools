@@ -1,7 +1,7 @@
 import { App, Modal, Platform, Setting } from 'obsidian';
 import { getNodePath } from '../desktop-node.ts';
 import type Tools from '../main.ts';
-import { migrateProfile } from '../migratetProfile.ts';
+import { migrateProfile } from '../migrate-profile/migrate-profile.ts';
 import { getVaultPaths } from '../utils.ts';
 
 export class VaultChooser extends Modal {

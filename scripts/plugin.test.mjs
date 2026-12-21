@@ -191,7 +191,7 @@ async function runTests() {
 
 	// 2. deepMergeJson
 	await test('deepMergeJson merges objects and root arrays, replaces nested arrays', async () => {
-		const { deepMergeJson } = await loadTsModule('src/migratetProfile.ts', {
+		const { deepMergeJson } = await loadTsModule('src/migrate-profile/migrate-profile.ts', {
 			obsidianMock: obsidianDesktop
 		});
 		assert.deepEqual(deepMergeJson(['a', 'b'], ['b', 'c']), ['a', 'b', 'c']);
@@ -418,7 +418,7 @@ async function runTests() {
 	// 6. export makeCopy auto-increment on same-folder copy & unexpected destination conflict
 	await test('export makeCopy auto-increments on same-location copy and choice=0 conflicts', async () => {
 		const { makeCopy } = await loadTsModule(
-			'src/move-ou-from-vault/copy-move-out-of-vault.ts',
+			'src/move-out-from-vault/copy-move-out-of-vault.ts',
 			{
 				obsidianMock: obsidianDesktop,
 				appendSource: 'export { makeCopy };'
@@ -457,11 +457,11 @@ async function runTests() {
 
 	// 5. plugin id resolution & orphan data.json prevention
 	await test('copyPluginsDirectory matches manifest.id folder and skips orphan data.json', async () => {
-		const { copyPluginsDirectory } = await loadTsModule('src/migratetProfile.ts', {
+		const { copyPluginsDirectory } = await loadTsModule('src/migrate-profile/migrate-profile.ts', {
 			obsidianMock: obsidianDesktop,
 			appendSource: 'export { copyPluginsDirectory };'
 		});
-		const { findDevPluginOverwrites } = await loadTsModule('src/plugin-selection-modal.ts', {
+		const { findDevPluginOverwrites } = await loadTsModule('src/migrate-profile/plugin-selection-modal.ts', {
 			obsidianMock: obsidianDesktop
 		});
 		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'obsidian-tools-plugins-'));
@@ -532,7 +532,7 @@ async function runTests() {
 			fs.mkdirSync(notesDir, { recursive: true });
 
 			const obsidianMock = makeObsidianMock(false);
-			const { getExternalConfigDir } = await loadTsModule('src/migratetProfile.ts', {
+			const { getExternalConfigDir } = await loadTsModule('src/migrate-profile/migrate-profile.ts', {
 				obsidianMock,
 				appendSource: 'export { getExternalConfigDir };'
 			});
@@ -542,10 +542,10 @@ async function runTests() {
 			assert.equal(skipped, obsDir);
 
 			// Non-config folder rejected when picked via dialog
-			const absMig = path.join(rootDir, 'src/migratetProfile.ts');
+			const absMig = path.join(rootDir, 'src/migrate-profile/migrate-profile.ts');
 			const patchedSrc = fs
 				.readFileSync(absMig, 'utf8')
-				.replace("import { isPathInside, normalizeVaultPath, picker } from './utils.ts';", "import { isPathInside, normalizeVaultPath } from './utils.ts';\nconst picker = async () => globalThis.__testPickedPath;")
+				.replace("import { isPathInside, normalizeVaultPath, picker } from '../utils.ts';", "import { isPathInside, normalizeVaultPath } from '../utils.ts';\nconst picker = async () => globalThis.__testPickedPath;")
 				+ '\nexport { getExternalConfigDir };';
 			const built = await esbuild.build({
 				stdin: {

@@ -7,7 +7,7 @@ import { addImportToVault, removeImportToVault } from '../import-to-vault/import
 import {
 	registerOutOfVault,
 	unregisterOutOfVault
-} from '../move-ou-from-vault/move-out-menus.ts';
+} from '../move-out-from-vault/move-out-menus.ts';
 import {
 	addDeleteEmptyFolders,
 	removeDeleteEmptyFolders
