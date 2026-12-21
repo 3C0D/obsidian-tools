@@ -11,6 +11,7 @@ Pour chaque dépôt modifié, on crée un sous-dossier dédié contenant **uniqu
 
 Contenu actuel :
 - `obsidian-plugin-config/changes.patch` — correctifs prêts pour **`3C0D/obsidian-plugin-config`** (ajout du `\n` final sur les écritures `JSON.stringify`).
+- `vault-name/changes.patch` — correctif `prettier:fix` pour **`3C0D/Obsidian-Vault-Name-in-Status-Bar`** (saut de ligne final sur `manifest.json`, `package.json`, `versions.json`).
 - `qps/` — notes pour **`3C0D/obsidian-quick-plugin-switcher`** :
   - `Quick Plugin Switcher.md` — corrections techniques (Electron / `@electron/remote`, détection `obsidian.json`).
   - `Transfert Config vers QPS.md` — améliorations fonctionnelles reprises d’`obsidian-tools` (sélection `code`/`data.json`, alertes plugins dev, fusion JSON).
