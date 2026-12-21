@@ -101,6 +101,29 @@ index 9fb651d..400574e 100644
    } catch (error) {
      console.error(
        `Error updating ${filename}:`,
+diff --git a/templates/gitignore.template b/templates/gitignore.template
+index cffba35..df9e17b 100644
+--- a/templates/gitignore.template
++++ b/templates/gitignore.template
+@@ -16,6 +16,10 @@ main.js
+ # Exclude sourcemaps
+ *.map
+ 
++# Environment files
++.env
++.env.local
++
+ # obsidian
+ data.json
+ 
+@@ -29,6 +33,7 @@ main.css
+ .vscode/*
+ !.vscode/settings.json
+ !.vscode/tasks.json
++!.vscode/extensions.json
+ 
+ # Keep injection info for traceability
+ # .injection-info.json should be committed to track injection version
 diff --git a/templates/scripts/update-version.ts b/templates/scripts/update-version.ts
 index b5569fe..85e55ad 100644
 --- a/templates/scripts/update-version.ts
