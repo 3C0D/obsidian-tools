@@ -13,7 +13,6 @@ Pour chaque plugin modifié, on crée un sous-dossier dédié contenant :
 
 Contenu actuel :
 - `vault-name/` — 6 fichiers modifiés + `changes.patch` pour **`3C0D/Obsidian-Vault-Name-in-Status-Bar`** (commit `c9cf125`, branche `arena/aebcdba1-obsidian-tools` ou `master` après merge de la PR #2).
-- `Name Statue Bar.md` — ancienne fiche récapitulative (remplacée par `vault-name/`).
 - `Quick Plugin Switcher.md` — corrections prévues pour **`3C0D/obsidian-quick-plugin-switcher`**.
 - `Transfert Config vers QPS.md` — notes pour transférer la migration de config vers QPS.
 - `securite-fichiers.md` — règles de sécurité réutilisables (`copy`, `move`, symlinks, `COPYFILE_EXCL`, modales).
