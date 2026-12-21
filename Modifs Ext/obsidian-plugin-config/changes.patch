@@ -67,7 +67,7 @@ index 6553d45..604c15d 100644
    const pathArg = args.find(arg => !arg.startsWith('-'));
  
 diff --git a/scripts/inject-core.ts b/scripts/inject-core.ts
-index f584194..f3bc337 100644
+index f584194..1bc60dc 100644
 --- a/scripts/inject-core.ts
 +++ b/scripts/inject-core.ts
 @@ -124,6 +124,21 @@ export async function ensurePluginConfigClean(): Promise<void> {
@@ -195,15 +195,7 @@ index f584194..f3bc337 100644
          const existingVals: Record<string, string> = {};
          for (const line of existing.split(/\r?\n/)) {
            const m = line.match(/^([^#=]+)=(.*)$/);
-@@ -556,53 +519,23 @@ export async function injectScripts(
-               const val = existingVals[key] ?? m[2].trim();
-               return `${key}=${val}`;
-             }
-+            const commented = line.match(/^#\s*([^#=]+)=(.*)$/);
-+            if (commented && commented[1].trim() in existingVals) {
-+              const key = commented[1].trim();
-+              return `${key}=${existingVals[key]}`;
-+            }
+@@ -559,50 +522,15 @@ export async function injectScripts(
              return line;
            })
            .join('\n');
@@ -259,7 +251,7 @@ index f584194..f3bc337 100644
      }
    }
  }
-@@ -658,9 +591,10 @@ export async function updatePackageJson(targetPath: string): Promise<void> {
+@@ -658,9 +586,10 @@ export async function updatePackageJson(targetPath: string): Promise<void> {
      if (!packageJson.engines) packageJson.engines = {};
      packageJson.engines.npm = templatePkg.engines.npm;
      packageJson.engines.yarn = templatePkg.engines.yarn;
@@ -271,7 +263,7 @@ index f584194..f3bc337 100644
      console.log(
        `   ✅ Updated package.json (${addedDeps} new, ${updatedDeps} updated dependencies)`
      );
-@@ -701,7 +635,7 @@ export async function createInjectionInfo(targetPath: string): Promise<void> {
+@@ -701,7 +630,7 @@ export async function createInjectionInfo(targetPath: string): Promise<void> {
      injectorName: 'obsidian-plugin-config'
    };
    const infoPath = path.join(targetPath, '.injection-info.json');
@@ -335,15 +327,15 @@ index 23b3061..0665dc6 100644
 +# Obsidian
 +data.json
 diff --git a/templates/env.template b/templates/env.template
-index b871049..3d87daa 100644
+index b871049..12b0ec1 100644
 --- a/templates/env.template
 +++ b/templates/env.template
 @@ -5,6 +5,8 @@
  # REAL_VAULT: path to your production vault (used with yarn real)
  TEST_VAULT=/path/to/your/test/vault
  REAL_VAULT=/path/to/your/real/vault
-+# Optional: set CONFIG_DIR if your vault uses a renamed config folder instead of .obsidian
-+# CONFIG_DIR=.obsidian-desktop
++# Optional: set CONFIG_DIR if your vault uses a renamed config folder instead of .obsidian (ex: .obsidian-desktop)
++CONFIG_DIR=
  #
  # Obsidian Local REST API (for automatic reload after yarn real)
  # 1. Install the "Local REST API" plugin in Obsidian
@@ -474,7 +466,7 @@ index b5569fe..85e55ad 100644
      console.error(
        `Error updating ${filename}:`,
 diff --git a/templates/scripts/utils.ts b/templates/scripts/utils.ts
-index 1521dc6..21de984 100644
+index 1521dc6..a55a32d 100644
 --- a/templates/scripts/utils.ts
 +++ b/templates/scripts/utils.ts
 @@ -201,27 +201,34 @@ export async function renameMainCss(outdir: string): Promise<void> {
@@ -521,8 +513,8 @@ index 1521dc6..21de984 100644
        '# REAL_VAULT: path to your production vault (used with yarn real)',
        'TEST_VAULT=/path/to/your/test/vault',
        'REAL_VAULT=/path/to/your/real/vault',
-+      '# Optional: set CONFIG_DIR if your vault uses a renamed config folder instead of .obsidian',
-+      '# CONFIG_DIR=.obsidian-desktop',
++      '# Optional: set CONFIG_DIR if your vault uses a renamed config folder instead of .obsidian (ex: .obsidian-desktop)',
++      'CONFIG_DIR=',
        '#',
        '# Obsidian Local REST API (for automatic reload after yarn real)',
        '# 1. Install the "Local REST API" plugin in Obsidian',
