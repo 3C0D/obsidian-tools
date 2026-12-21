@@ -1,3 +1,71 @@
+diff --git a/bin/obsidian-inject.js b/bin/obsidian-inject.js
+index 87a1ff6..eeda78a 100644
+--- a/bin/obsidian-inject.js
++++ b/bin/obsidian-inject.js
+@@ -36,17 +36,17 @@ Injection system for autonomous Obsidian plugins
+ USAGE:
+   obsidian-inject                    # Inject in current directory (with confirmation)
+   obsidian-inject <path>             # Inject by path (with confirmation)
+-  obsidian-inject <path> --no        # Inject without confirmation
++  obsidian-inject <path> --yes       # Inject without confirmation
+   obsidian-inject --help, -h         # Show this help
+ 
+ OPTIONS:
+-  --no, -n                           # Skip confirmation prompts (auto-confirm all)
++  --yes, -y                          # Skip confirmation prompts (auto-confirm all)
+   --dry-run                          # Verification only (no changes)
+ 
+ EXAMPLES:
+   cd my-plugin && obsidian-inject
+   obsidian-inject ../my-other-plugin
+-  obsidian-inject ../my-plugin --no
++  obsidian-inject ../my-plugin --yes
+   obsidian-inject "C:\\Users\\dev\\plugins\\my-plugin"
+ 
+ WHAT IS INJECTED:
+@@ -82,7 +82,7 @@ async function main() {
+   }
+ 
+   // Parse arguments
+-  const noConfirm = args.includes('--no') || args.includes('-n');
++  const noConfirm = args.includes('--yes') || args.includes('-y');
+   const dryRun = args.includes('--dry-run');
+   const pathArg = args.find(arg => !arg.startsWith('-'));
+ 
+diff --git a/scripts/build-npm.ts b/scripts/build-npm.ts
+index 6553d45..604c15d 100644
+--- a/scripts/build-npm.ts
++++ b/scripts/build-npm.ts
+@@ -61,17 +61,17 @@ Injection system for autonomous Obsidian plugins
+ USAGE:
+   obsidian-inject                    # Inject in current directory (with confirmation)
+   obsidian-inject <path>             # Inject by path (with confirmation)
+-  obsidian-inject <path> --no        # Inject without confirmation
++  obsidian-inject <path> --yes       # Inject without confirmation
+   obsidian-inject --help, -h         # Show this help
+ 
+ OPTIONS:
+-  --no, -n                           # Skip confirmation prompts (auto-confirm all)
++  --yes, -y                          # Skip confirmation prompts (auto-confirm all)
+   --dry-run                          # Verification only (no changes)
+ 
+ EXAMPLES:
+   cd my-plugin && obsidian-inject
+   obsidian-inject ../my-other-plugin
+-  obsidian-inject ../my-plugin --no
++  obsidian-inject ../my-plugin --yes
+   obsidian-inject "C:\\\\Users\\\\dev\\\\plugins\\\\my-plugin"
+ 
+ WHAT IS INJECTED:
+@@ -107,7 +107,7 @@ async function main() {
+   }
+ 
+   // Parse arguments
+-  const noConfirm = args.includes('--no') || args.includes('-n');
++  const noConfirm = args.includes('--yes') || args.includes('-y');
+   const dryRun = args.includes('--dry-run');
+   const pathArg = args.find(arg => !arg.startsWith('-'));
+ 
 diff --git a/scripts/inject-core.ts b/scripts/inject-core.ts
 index f584194..5594ba2 100644
 --- a/scripts/inject-core.ts
