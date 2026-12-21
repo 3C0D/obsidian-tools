@@ -372,6 +372,20 @@ index 23b3061..0665dc6 100644
 +
 +# Obsidian
 +data.json
+diff --git a/templates/.vscode/settings.json b/templates/.vscode/settings.json
+index d780bde..db678aa 100644
+--- a/templates/.vscode/settings.json
++++ b/templates/.vscode/settings.json
+@@ -3,6 +3,9 @@
+   "[typescript]": {
+     "editor.defaultFormatter": "esbenp.prettier-vscode"
+   },
++  "[json]": {
++    "editor.defaultFormatter": "esbenp.prettier-vscode"
++  },
+   "[markdown]": {
+     "editor.defaultFormatter": "yzhang.markdown-all-in-one"
+   },
 diff --git a/templates/env.template b/templates/env.template
 index b871049..769f71e 100644
 --- a/templates/env.template

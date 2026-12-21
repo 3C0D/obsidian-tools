@@ -61,6 +61,7 @@ Mémo court et structuré pour ne pas avoir à relire tout le dépôt `3C0D/obsi
   - `injectScripts()` réutilise `buildFileList(targetPath)` (plus de liste dupliquée).
 - **`templates/env.template` + `templates/scripts/utils.ts`** : 1 ligne de commentaire par clé + `CONFIG_DIR=` vide par défaut ; `getConfigDir()` utilise la valeur si remplie, sinon `.obsidian`.
 - **`scripts/inject-core.ts` (fusion `.env` sélective)** : garde le `.env` existant intact (y compris les clés perso) et ajoute seulement les clés manquantes avec leur ligne de commentaire juste au-dessus.
+- **`templates/.vscode/settings.json`** : ajout du formateur Prettier par défaut pour `[json]`.
 
 ### Vérifié et OK dans les derniers commits (`b0d8389` → `8e7be5d`)
 - `92f2954` : passage propre aux fonctions asynchrones `fs/promises` + correction des imports manquants `unlink`/`rm` et d’un typage TS dans le template JS de `build-npm.ts`.
