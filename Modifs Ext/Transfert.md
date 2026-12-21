@@ -57,14 +57,31 @@ Applique les corrections préparées dans le dépôt 3C0D/obsidian-tools, branch
    ```bash
    git apply --check "CHEMIN/VERS/obsidian-tools/Modifs Ext/<SOUS_DOSSIER>/changes.patch"
    ```
-   *(Sous Windows, si `git apply` signale des conflits dus aux fins de ligne `CRLF`/`LF`, ajoute `--ignore-space-change --ignore-whitespace`.)*
-3. Si aucune erreur ne s’affiche, applique-le :
+   - **Si rien ne s’affiche (ligne vide)** : c’est bon, 0 erreur !
+   - **Sous Windows**, si Git refuse le patch à cause des fins de ligne `CRLF`/`LF`, ajoute `--ignore-space-change --ignore-whitespace` :
+     ```powershell
+     git apply --check --ignore-space-change --ignore-whitespace "CHEMIN\VERS\obsidian-tools\Modifs Ext\<SOUS_DOSSIER>\changes.patch"
+     ```
+3. Relance exactement la même commande **sans `--check`** pour appliquer vraiment les modifications :
    ```bash
    git apply "CHEMIN/VERS/obsidian-tools/Modifs Ext/<SOUS_DOSSIER>/changes.patch"
    ```
-4. Vérifie dans l’onglet **Source Control** de VS Code, lance `yarn build` et les tests, puis committe sur le dépôt cible.
+   *(ou avec `--ignore-space-change --ignore-whitespace` sous Windows).*
+4. Vérifie dans l’onglet **Source Control** de VS Code (ou avec `git diff --stat`), lance `yarn build` et les tests, puis committe sur le dépôt cible.
 
 **Solution de secours si `git apply` refuse un fichier** (ex. le dépôt cible a déjà changé entre-temps) : compare ou recopie uniquement les fichiers complets depuis `Modifs Ext/<SOUS_DOSSIER>/` vers le dépôt cible.
+
+---
+
+## Comment est créé un fichier `changes.patch` ?
+
+C’est tout simple : un fichier `.patch` est juste le résultat texte de **`git diff`** enregistré dans un fichier (les lignes `-` retirées et `+` ajoutées) :
+
+```bash
+git diff > changes.patch
+```
+
+On n’écrit jamais ce fichier à la main : on modifie le code normalement, puis `git diff > changes.patch` enregistre les changements pour pouvoir les rejouer ailleurs avec `git apply`.
 
 ---
 
