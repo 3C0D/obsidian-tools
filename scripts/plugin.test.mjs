@@ -322,7 +322,7 @@ async function runTests() {
 			assert.equal(fs.readFileSync(path.join(tmp, 'note.md'), 'utf8'), '0');
 			assert.ok(
 				getTransferErrorMessage('note.md', false, copyErr).includes(
-					'destination file already exists (possibly from sync). Operation cancelled, please try again.'
+					'destination already exists (possibly from sync). Operation cancelled, please try again.'
 				)
 			);
 			assert.equal(

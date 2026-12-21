@@ -312,7 +312,7 @@ export function getTransferErrorMessage(
 	error: unknown
 ): string {
 	if ((error as NodeJS.ErrnoException)?.code === 'EEXIST') {
-		return `"${name}": destination file already exists (possibly from sync). Operation cancelled, please try again.`;
+		return `"${name}": destination already exists (possibly from sync). Operation cancelled, please try again.`;
 	}
 	return `Failed to ${move ? 'move' : 'copy'} "${name}". Operation cancelled, please try again.`;
 }
