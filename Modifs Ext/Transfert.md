@@ -57,6 +57,7 @@ Applique les corrections préparées dans le dépôt 3C0D/obsidian-tools, branch
    ```bash
    git apply --check "CHEMIN/VERS/obsidian-tools/Modifs Ext/<SOUS_DOSSIER>/changes.patch"
    ```
+   *(Sous Windows, si `git apply` signale des conflits dus aux fins de ligne `CRLF`/`LF`, ajoute `--ignore-space-change --ignore-whitespace`.)*
 3. Si aucune erreur ne s’affiche, applique-le :
    ```bash
    git apply "CHEMIN/VERS/obsidian-tools/Modifs Ext/<SOUS_DOSSIER>/changes.patch"
