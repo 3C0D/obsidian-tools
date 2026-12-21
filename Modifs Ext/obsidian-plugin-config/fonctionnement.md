@@ -47,6 +47,7 @@ Mémo court et structuré pour ne pas avoir à relire tout le dépôt `3C0D/obsi
 - **Saut de ligne final (`\n`) sur 4 `JSON.stringify`** (`scripts/inject-core.ts` ×2, `scripts/update-version-config.ts`, `templates/scripts/update-version.ts`) → évite les warnings `prettier` sur `manifest.json`, `package.json`, `versions.json`, `.injection-info.json`.
 - **Retour de `--yes` / `-y`** dans `scripts/build-npm.ts` et `bin/obsidian-inject.js` (le commit `92f2954` avait remis `--no` / `-n` par erreur, cassant le README et la tâche VS Code `obsidian-inject --yes`).
 - **`templates/gitignore.template`** : ajout de `.env`, `.env.local` et `!.vscode/extensions.json`.
+- **`templates/scripts/constants.ts`** : ajout de `'@electron/remote'` dans `EXTERNAL_DEPS`.
 
 ### Vérifié et OK dans les derniers commits (`b0d8389` → `8e7be5d`)
 - `92f2954` : passage propre aux fonctions asynchrones `fs/promises` + correction des imports manquants `unlink`/`rm` et d’un typage TS dans le template JS de `build-npm.ts`.
@@ -55,12 +56,11 @@ Mémo court et structuré pour ne pas avoir à relire tout le dépôt `3C0D/obsi
 - Version alignée à `1.7.6` dans `package.json` et `bin/obsidian-inject.js`.
 
 ### Points encore à décider (un par un)
-1. **`templates/scripts/constants.ts`** : ajouter `'@electron/remote'` dans `EXTERNAL_DEPS`.
-2. **`templates/scripts/esbuild.config.ts`** : dans `onEnd`, ne copier / recharger Obsidian que si `result.errors.length === 0`.
-3. **`templates/package.json.template`** : remplacer `eslint . --ext .ts` par `eslint .` (ESLint 9 flat config) et passer `node` à `>=20.0.0`.
-4. **`templates/.gitattributes`** : ajouter `*.patch text eol=lf` (évite les soucis Windows `CRLF`/`LF`).
-5. **`scripts/inject-core.ts`** :
+1. **`templates/scripts/esbuild.config.ts`** : dans `onEnd`, ne copier / recharger Obsidian que si `result.errors.length === 0`.
+2. **`templates/package.json.template`** : remplacer `eslint . --ext .ts` par `eslint .` (ESLint 9 flat config) et passer `node` à `>=20.0.0`.
+3. **`templates/.gitattributes`** : ajouter `*.patch text eol=lf` (évite les soucis Windows `CRLF`/`LF`).
+4. **`scripts/inject-core.ts`** :
    - ne supprimer les anciens fichiers ESLint que si la mise à jour de `eslint.config.mts` est acceptée ;
    - revoir l’auto-commit/push silencieux de `ensurePluginConfigClean()` ;
    - factoriser la liste de fichiers dupliquée entre `buildFileList()` et `injectScripts()`.
-6. **`templates/scripts/utils.ts`** *(mineur)* : `.obsidian` codé en dur pour le coffre de dev (`copyFilesToTargetDir` / `getVaultPath`).
+5. **`templates/scripts/utils.ts`** *(mineur)* : `.obsidian` codé en dur pour le coffre de dev (`copyFilesToTargetDir` / `getVaultPath`).

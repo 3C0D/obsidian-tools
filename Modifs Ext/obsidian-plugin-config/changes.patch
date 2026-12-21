@@ -124,6 +124,18 @@ index cffba35..df9e17b 100644
  
  # Keep injection info for traceability
  # .injection-info.json should be committed to track injection version
+diff --git a/templates/scripts/constants.ts b/templates/scripts/constants.ts
+index 47c28c0..cf2dc71 100644
+--- a/templates/scripts/constants.ts
++++ b/templates/scripts/constants.ts
+@@ -3,6 +3,7 @@ import builtins from 'builtin-modules';
+ export const EXTERNAL_DEPS = [
+   'obsidian',
+   'electron',
++  '@electron/remote',
+   '@codemirror/autocomplete',
+   '@codemirror/collab',
+   '@codemirror/commands',
 diff --git a/templates/scripts/update-version.ts b/templates/scripts/update-version.ts
 index b5569fe..85e55ad 100644
 --- a/templates/scripts/update-version.ts
