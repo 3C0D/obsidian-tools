@@ -1,18 +1,16 @@
 # Transfert des modifications vers un autre dépôt
 
-Guide court pour appliquer dans un autre plugin (ex. `Obsidian-Vault-Name-in-Status-Bar`, `obsidian-quick-plugin-switcher`) les modifications préparées dans **`Modifs Ext/`** depuis **`3C0D/obsidian-tools`**.
+Guide court pour appliquer dans un autre dépôt (ex. `obsidian-plugin-config`, `obsidian-quick-plugin-switcher`) les modifications préparées dans **`Modifs Ext/`** depuis **`3C0D/obsidian-tools`**.
 
 ---
 
 ## Organisation du dossier `Modifs Ext/`
 
-Pour chaque plugin modifié, on crée un sous-dossier dédié contenant :
-- **Uniquement les fichiers modifiés**, en entier, avec leurs chemins d’origine (`src/...`, `scripts/...`).
-- **Un fichier `changes.patch`** (`git diff`) qui résume exactement les lignes changées.
+Pour chaque dépôt modifié, on crée un sous-dossier dédié contenant **uniquement `changes.patch`** (`git diff`) — pas besoin de recopier les fichiers entiers.
 - **Jamais de dossier `.git/`** à l’intérieur (sinon Git le traite comme un sous-module cassé).
 
 Contenu actuel :
-- `vault-name/` — 6 fichiers modifiés + `changes.patch` pour **`3C0D/Obsidian-Vault-Name-in-Status-Bar`** (commit `c9cf125`, branche `arena/aebcdba1-obsidian-tools` ou `master` après merge de la PR #2).
+- `obsidian-plugin-config/changes.patch` — correctifs prêts pour **`3C0D/obsidian-plugin-config`** (ajout du `\n` final sur les écritures `JSON.stringify`).
 - `qps/` — notes pour **`3C0D/obsidian-quick-plugin-switcher`** :
   - `Quick Plugin Switcher.md` — corrections techniques (Electron / `@electron/remote`, détection `obsidian.json`).
   - `Transfert Config vers QPS.md` — améliorations fonctionnelles reprises d’`obsidian-tools` (sélection `code`/`data.json`, alertes plugins dev, fusion JSON).
@@ -20,26 +18,7 @@ Contenu actuel :
 
 ---
 
-## Méthode 1 — Depuis une autre conversation Arena (recommandé)
-
-Ouvre une nouvelle conversation sur le **dépôt cible**, puis colle ce prompt en remplaçant `<SOUS_DOSSIER>`, `<BRANCHE_OU_MASTER>` et `<COMMIT>` :
-
-```text
-Applique les corrections préparées dans le dépôt 3C0D/obsidian-tools, branche `<BRANCHE_OU_MASTER>` (commit `<COMMIT>`), dossier `Modifs Ext/<SOUS_DOSSIER>/`.
-
-1. Clone cette branche dans `/tmp/ot` (`git clone --depth 1 -b <BRANCHE_OU_MASTER> https://github.com/3C0D/obsidian-tools.git /tmp/ot`).
-2. Vérifie d'abord le patch sans rien modifier (`git apply --check "/tmp/ot/Modifs Ext/<SOUS_DOSSIER>/changes.patch"`).
-3. Si ça passe, applique-le (`git apply "/tmp/ot/Modifs Ext/<SOUS_DOSSIER>/changes.patch"`). Sinon, dis-moi quels fichiers posent conflit avant de recopier les fichiers complets.
-4. Supprime `/tmp/ot`.
-5. Lance la vérification (`yarn build` et le lint / les tests du projet).
-6. Montre-moi le diff final avant de committer.
-```
-
-> **Note** : si la PR est déjà mergée dans `master`, utilise `master` comme branche (la branche de travail `arena/...` pourrait être supprimée après le merge).
-
----
-
-## Méthode 2 — Depuis VS Code / terminal local
+## Méthode 1 — Depuis VS Code / terminal local (recommandé)
 
 1. Dans **`obsidian-tools`**, fais `git pull` pour récupérer la dernière version de `Modifs Ext/`.
 2. Ouvre un terminal dans le **dépôt cible** et teste d’abord le patch :
@@ -58,13 +37,30 @@ Applique les corrections préparées dans le dépôt 3C0D/obsidian-tools, branch
    *(ou avec `--ignore-space-change --ignore-whitespace` sous Windows).*
 4. Vérifie dans l’onglet **Source Control** de VS Code (ou avec `git diff --stat`), lance `yarn build` et les tests, puis committe sur le dépôt cible.
 
-**Solution de secours si `git apply` refuse un fichier** (ex. le dépôt cible a déjà changé entre-temps) : compare ou recopie uniquement les fichiers complets depuis `Modifs Ext/<SOUS_DOSSIER>/` vers le dépôt cible.
+---
+
+## Méthode 2 — Depuis une autre conversation Arena
+
+Ouvre une nouvelle conversation sur le **dépôt cible**, puis colle ce prompt en remplaçant `<SOUS_DOSSIER>`, `<BRANCHE_OU_MASTER>` et `<COMMIT>` :
+
+```text
+Applique les corrections préparées dans le dépôt 3C0D/obsidian-tools, branche `<BRANCHE_OU_MASTER>` (commit `<COMMIT>`), dossier `Modifs Ext/<SOUS_DOSSIER>/`.
+
+1. Clone cette branche dans `/tmp/ot` (`git clone --depth 1 -b <BRANCHE_OU_MASTER> https://github.com/3C0D/obsidian-tools.git /tmp/ot`).
+2. Vérifie d'abord le patch sans rien modifier (`git apply --check "/tmp/ot/Modifs Ext/<SOUS_DOSSIER>/changes.patch"`).
+3. Si ça passe, applique-le (`git apply "/tmp/ot/Modifs Ext/<SOUS_DOSSIER>/changes.patch"`). Sinon, dis-moi quels fichiers posent conflit.
+4. Supprime `/tmp/ot`.
+5. Lance la vérification (`yarn build` et le lint / les tests du projet).
+6. Montre-moi le diff final avant de committer.
+```
+
+> **Note** : si la PR est déjà mergée dans `master`, utilise `master` comme branche (la branche de travail `arena/...` pourrait être supprimée après le merge).
 
 ---
 
 ## Comment est créé un fichier `changes.patch` ?
 
-C’est tout simple : un fichier `.patch` est juste le résultat texte de **`git diff`** enregistré dans un fichier (les lignes `-` retirées et `+` ajoutées) :
+Un fichier `.patch` est juste le résultat texte de **`git diff`** enregistré dans un fichier (les lignes `-` retirées et `+` ajoutées) :
 
 ```bash
 git diff > changes.patch
@@ -76,17 +72,7 @@ On n’écrit jamais ce fichier à la main : on modifie le code normalement, pui
 
 ## Comment on prépare le transfert dans Arena
 
-Dans cette session, pour préparer les corrections sans jamais toucher au vrai dépôt :
-1. On clone le dépôt cible dans un dossier temporaire `/tmp/<nom-court>` (hors de ce projet, donc rien n’apparaît dans Git).
-2. On modifie les fichiers dans `/tmp/<nom-court>` et on vérifie que tout compile (`tsc`, `eslint`, build `esbuild`).
-3. On génère **`changes.patch`** avec `git diff > changes.patch`, puis on supprime `/tmp/<nom-court>`.
-4. En pratique, **le fichier `changes.patch` seul suffit** pour transférer les modifications. Copier aussi les fichiers complets modifiés dans `Modifs Ext/<nom-court>/` reste optionnel (utile seulement en secours si `git apply` rencontre un conflit ou pour relire un fichier entier plus facilement).
-
----
-
-## Mémo rapide (pièges à éviter)
-
-- Toujours tester avec **`git apply --check`** avant d’appliquer.
-- Si tu utilises **uniquement des `.md` de consignes** (pas de patch), précise au LLM cible de lire le guide et d’adapter le code sans toucher à d’autres fichiers.
-- Pour les gros plugins, préfère toujours **`changes.patch`** : ça évite d’écraser par erreur des modifications récentes faites sur le dépôt cible.
-- Une fois le transfert validé et testé dans le dépôt cible, tu peux supprimer `Modifs Ext/<SOUS_DOSSIER>/` si tu veux alléger `obsidian-tools`.
+1. On clone le dépôt cible dans `/tmp/<nom-court>` (hors de ce projet, donc rien n’apparaît dans Git).
+2. On modifie les fichiers dans `/tmp/<nom-court>` et on vérifie que tout compile (`tsc`, `eslint`, build).
+3. On génère **`Modifs Ext/<nom-court>/changes.patch`** avec `git diff > changes.patch`.
+4. Une fois le patch vérifié et appliqué sur le dépôt cible, on peut supprimer `Modifs Ext/<nom-court>/` pour garder `obsidian-tools` léger.

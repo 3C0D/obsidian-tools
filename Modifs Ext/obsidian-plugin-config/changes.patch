@@ -1,0 +1,48 @@
+diff --git a/scripts/inject-core.ts b/scripts/inject-core.ts
+index f584194..5594ba2 100644
+--- a/scripts/inject-core.ts
++++ b/scripts/inject-core.ts
+@@ -660,7 +660,7 @@ export async function updatePackageJson(targetPath: string): Promise<void> {
+     packageJson.engines.yarn = templatePkg.engines.yarn;
+     packageJson.type = templatePkg.type;
+ 
+-    await writeFile(packageJsonPath, JSON.stringify(packageJson, null, 2), 'utf8');
++    await writeFile(packageJsonPath, JSON.stringify(packageJson, null, 2) + '\n', 'utf8');
+     console.log(
+       `   ✅ Updated package.json (${addedDeps} new, ${updatedDeps} updated dependencies)`
+     );
+@@ -701,7 +701,7 @@ export async function createInjectionInfo(targetPath: string): Promise<void> {
+     injectorName: 'obsidian-plugin-config'
+   };
+   const infoPath = path.join(targetPath, '.injection-info.json');
+-  await writeFile(infoPath, JSON.stringify(injectionInfo, null, 2));
++  await writeFile(infoPath, JSON.stringify(injectionInfo, null, 2) + '\n', 'utf8');
+   console.log(`   ✅ Created injection info file (.injection-info.json)`);
+ }
+ 
+diff --git a/scripts/update-version-config.ts b/scripts/update-version-config.ts
+index 9fb651d..400574e 100644
+--- a/scripts/update-version-config.ts
++++ b/scripts/update-version-config.ts
+@@ -69,7 +69,7 @@ async function updateJsonFile(
+   try {
+     const content = JSON.parse(await readFile(filename, 'utf8'));
+     updateFn(content);
+-    await writeFile(filename, JSON.stringify(content, null, '  '));
++    await writeFile(filename, JSON.stringify(content, null, '  ') + '\n');
+   } catch (error) {
+     console.error(
+       `Error updating ${filename}:`,
+diff --git a/templates/scripts/update-version.ts b/templates/scripts/update-version.ts
+index b5569fe..85e55ad 100644
+--- a/templates/scripts/update-version.ts
++++ b/templates/scripts/update-version.ts
+@@ -68,7 +68,7 @@ async function updateJsonFile(
+   try {
+     const content = JSON.parse(await readFile(filename, 'utf8'));
+     updateFn(content);
+-    await writeFile(filename, JSON.stringify(content, null, '  '));
++    await writeFile(filename, JSON.stringify(content, null, '  ') + '\n');
+   } catch (error) {
+     console.error(
+       `Error updating ${filename}:`,
