@@ -14,7 +14,7 @@ Ce guide décrit comment reporter dans `3C0D/obsidian-quick-plugin-switcher` (QP
 
 ## 2. Aligner le modal plugins (`src/vault_export.ts`)
 
-Améliorations issues d’`obsidian-tools` (`src/plugin-selection-modal.ts`) à reprendre dans `ExportToVaultModal` :
+Améliorations issues d’`obsidian-tools` (`src/migrate-profile/plugin-selection-modal.ts`) à reprendre dans `ExportToVaultModal` :
 
 1. **Sélection indépendante `code` et `data.json` par plugin** :
    - Conserver la case globale `All code` / `All data.json` (avec état `indeterminate`).
@@ -50,7 +50,7 @@ Pour ajouter la copie de la config complète (en plus des plugins) dans QPS, rep
    - Bloquer la migration d’un coffre sur lui-même (`path.resolve(src) === path.resolve(dest)`).
    - Vérifier `exists` avant de copier pour ne pas émettre d’erreur sur les éléments absents.
    - Remonter une `Notice` listant chaque dossier/fichier en erreur au lieu d’afficher un faux succès.
-   - Réutiliser les utilitaires Electron/OS de `Modifs Ext/Quick Plugin Switcher.md` (`@electron/remote`, `APPDATA`, `XDG_CONFIG_HOME`, Flatpak).
+   - Réutiliser les utilitaires Electron/OS de `Modifs Ext/qps/Quick Plugin Switcher.md` (`@electron/remote`, `APPDATA`, `XDG_CONFIG_HOME`, Flatpak).
    - Dans la fenêtre principale de transfert, déclencher la confirmation des plugins dev **même si** l’utilisateur clique sur *Confirm* sans avoir ouvert *Select Plugins*.
 4. **Ne pas supprimer dans QPS** :
    - Garder `"isDesktopOnly": false`, `monkey-around`, et les bannières spécifiques de QPS (ex. *« Target vault is open »*).
