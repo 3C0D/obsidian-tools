@@ -20,3 +20,9 @@ Pistes à évaluer plus tard (non incluses dans `changes.patch` pour l’instant
 - **Ce que c’est** : dans Obsidian, on peut renommer le dossier caché `.obsidian` (par exemple en `.obsidian-dev`).
 - **Constat actuel** : les scripts de dev (`yarn dev`, `yarn real`) cherchent uniquement `.obsidian/plugins/`.
 - **À vérifier plus tard** : ajouter un champ optionnel dans `.env` (ex. `CONFIG_DIR`) seulement si tu utilises un jour un dossier de config renommé.
+
+## 4. Ajouter une gestion de base des tests
+- **Constat actuel** : `obsidian-plugin-config` n’inclut encore aucun script `yarn test` ni modèle de test.
+  - `obsidian-tools` a un seul fichier simple : `scripts/plugin.test.mjs` (`"test": "node scripts/plugin.test.mjs"`).
+  - `obsidian-quick-plugin-switcher` a déjà beaucoup de scripts `scripts/test-*.ts` lancés individuellement via `tsx`.
+- **Idée** : prévoir une base légère commune (ex. script `yarn test` standard + petit fichier modèle optionnel, et éventuellement lancer les tests avant une release dans `release.yml` / `yarn build`).
