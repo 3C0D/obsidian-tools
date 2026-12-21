@@ -13,6 +13,7 @@ Contenu actuel :
 - `obsidian-plugin-config/` — pour **`3C0D/obsidian-plugin-config`** :
   - `changes.patch` — `\n` final sur les `JSON.stringify` + retour de `--yes`/`-y` dans `build-npm.ts` et `bin/obsidian-inject.js`.
   - `fonctionnement.md` — schéma, flux `.env` et points restants à décider.
+  - `idees.md` — évolutions futures à étudier plus tard (ex. section `Development` dans `README.md`).
 - `vault-name/changes.patch` — correctif `prettier:fix` pour **`3C0D/Obsidian-Vault-Name-in-Status-Bar`** (saut de ligne final sur `manifest.json`, `package.json`, `versions.json`).
 - `qps/` — notes pour **`3C0D/obsidian-quick-plugin-switcher`** :
   - `Quick Plugin Switcher.md` — corrections techniques (Electron / `@electron/remote`, détection `obsidian.json`).
