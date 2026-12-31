@@ -76,6 +76,17 @@ Applique les corrections préparées dans le dépôt 3C0D/obsidian-tools, branch
 
 ---
 
+## État à vérifier avant chaque nouveau patch
+
+1. **Fetch le dépôt cible et note le `HEAD` distant** (`origin/master` ou `origin/main`). Ne pas se fier à un clone `/tmp` ou à un commit local non poussé.
+2. Compare ce `HEAD` avec le dernier HEAD utilisé pour le patch précédent :
+   - **S’il a avancé** : recalculer un patch incrémental contre ce nouveau HEAD.
+   - **S’il est identique au dernier HEAD connu** : ne pas générer un nouveau patch à l’aveugle. Demander d’abord si le patch précédent a été appliqué et poussé avec `acp`, ou si le push a été oublié.
+   - **Si le working tree n’est pas propre** : ne pas committer ni pousser ; demander `git status --short` avant toute nouvelle application.
+3. Ne jamais réutiliser un patch cumulé sur un HEAD différent. Valider le patch sur un clone propre avec `git apply --check` avant de le publier.
+
+---
+
 ## Comment est créé un fichier `changes.patch` ?
 
 Un fichier `.patch` est juste le résultat texte de **`git diff`** enregistré dans un fichier (les lignes `-` retirées et `+` ajoutées) :
