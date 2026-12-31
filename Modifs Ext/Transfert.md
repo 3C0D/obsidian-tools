@@ -17,8 +17,8 @@ Contenu actuel :
   - `idees.md` — évolutions futures à étudier plus tard (ex. section `Development` dans `README.md`).
 - `vault-name/changes.patch` — correctif `prettier:fix` pour **`3C0D/Obsidian-Vault-Name-in-Status-Bar`** (déjà poussé en `104aca2`).
 - `qps/` — pour **`3C0D/obsidian-quick-plugin-switcher`** :
-  - `changes.patch` — correctifs régénérés sur le `master` après la PR #44 (synchronisation Git, `@electron/remote`, `esbuild onEnd`, réactivation sans délai et test plateforme).
-  - `changements-appliques.md` — points à reprendre dans les notes de release, PR #44 comprise.
+  - `changes.patch` — nouveau patch à appliquer sur le `master` QPS **`6982f58`** : tests regroupés dans `tests/`, commande unique `yarn test`, CI et release alignées. Les neuf correctifs déjà présents dans `6982f58` ne sont pas réappliqués.
+  - `changements-appliques.md` — notes de release : base `6982f58`, PR #44, nouveaux changements de tests, commandes et résultats de validation.
   - `Quick Plugin Switcher.md` — corrections techniques (Electron / `@electron/remote`, détection `obsidian.json`).
   - `Transfert Config vers QPS.md` — améliorations fonctionnelles reprises d’`obsidian-tools` (sélection `code`/`data.json`, alertes plugins dev, fusion JSON).
 - `securite-fichiers.md` — règles de sécurité réutilisables (`copy`, `move`, symlinks, `COPYFILE_EXCL`, modales).
