@@ -17,7 +17,7 @@ Contenu actuel :
   - `fonctionnement.md` — schéma, flux `.env`, comportement des README et points restants à décider.
   - `idees.md` — évolutions futures à étudier plus tard.
 - `vault-name/changes.patch` — correctif `prettier:fix` pour **`3C0D/Obsidian-Vault-Name-in-Status-Bar`** (déjà poussé en `104aca2`).
-- `easy-toggle-sidebars/` — pour **`3C0D/obsidian-easy-toggle-sidebars`** : correctifs des gestes souris/trackpad, du clic-glisser et de la réinitialisation au focus ; le timer de 2 secondes est commenté temporairement.
+- `easy-toggle-sidebars/` — pour **`3C0D/obsidian-easy-toggle-sidebars`** : patch recalculé contre **`master 0c7de52`**, qui contient déjà les corrections des gestes et du focus ; le patch courant commente temporairement le timer de 2 secondes dans trois fichiers.
 - `qps/` — pour **`3C0D/obsidian-quick-plugin-switcher`** :
   - `changes.patch` — patch recalculé contre le `master` QPS **`07db1b9`**, fraîchement cloné depuis GitHub. Les dix fichiers de documentation, commandes, CI, release et tests de release y sont déjà présents ; le patch ne contient que la compatibilité Windows des liens dans `tests/vault-import.test.ts`.
   - `changements-appliques.md` — notes de release : base `07db1b9`, changements déjà committés sur `master`, correctif Windows et résultats de validation.

@@ -1,275 +1,79 @@
-diff --git a/src/autoHide.ts b/src/autoHide.ts
-index 5533c45..c378bdd 100644
---- a/src/autoHide.ts
-+++ b/src/autoHide.ts
-@@ -40,7 +40,7 @@ export async function toggleAutoHide(plugin: EasytoggleSidebar): Promise<void> {
- }
- 
- export function autoHide(this: EasytoggleSidebar, evt: MouseEvent): void {
--  if (!this.settings.autoHide) return;
-+  if (!this.settings.autoHide || !document.hasFocus()) return;
-   const element = evt.target as HTMLElement;
- 
-   if (!ZoneDetector.isEditorContent(element)) return;
 diff --git a/src/constants/index.ts b/src/constants/index.ts
-index 4d55301..e277f66 100644
+index a1922df..e277f66 100644
 --- a/src/constants/index.ts
 +++ b/src/constants/index.ts
-@@ -5,6 +5,7 @@ export const UI_CONSTANTS = {
+@@ -5,7 +5,7 @@ export const UI_CONSTANTS = {
    NOTICE_DURATION: 2000,
    TRACKPAD_THRESHOLD_MIN: 30,
    TRACKPAD_THRESHOLD_MAX: 200,
+-  GESTURE_TIMEOUT_MS: 2000,
 +  // GESTURE_TIMEOUT_MS: 2000,
    MIN_EDITOR_WIDTH: 200,
    MAX_EDITOR_WIDTH: 800
  } as const;
 diff --git a/src/keyGesture.ts b/src/keyGesture.ts
-index ff8430d..a9d8190 100644
+index ef3b404..a9d8190 100644
 --- a/src/keyGesture.ts
 +++ b/src/keyGesture.ts
-@@ -1,33 +1,69 @@
+@@ -1,38 +1,40 @@
  import type EasytoggleSidebar from './main.ts';
+-import { UI_CONSTANTS } from './constants/index.ts';
 +// import { UI_CONSTANTS } from './constants/index.ts';
  import { areModifiersExactMatch } from './utils/modifierUtils.ts';
  
  const MODIFIER_KEYS = new Set(['Control', 'Alt', 'Shift', 'Meta', 'AltGraph']);
  
 +/*
-+export function clearKeyGestureTimeout(plugin: EasytoggleSidebar): void {
-+  if (plugin.keyGesture.resetTimeout !== null) {
-+    clearTimeout(plugin.keyGesture.resetTimeout);
-+    plugin.keyGesture.resetTimeout = null;
-+  }
-+}
+ export function clearKeyGestureTimeout(plugin: EasytoggleSidebar): void {
+   if (plugin.keyGesture.resetTimeout !== null) {
+     clearTimeout(plugin.keyGesture.resetTimeout);
+     plugin.keyGesture.resetTimeout = null;
+   }
+ }
 +*/
-+
-+export function resetKeyGesture(plugin: EasytoggleSidebar): void {
+ 
+ export function resetKeyGesture(plugin: EasytoggleSidebar): void {
+-  clearKeyGestureTimeout(plugin);
 +  // clearKeyGestureTimeout(plugin);
-+  plugin.keyGesture.armed = false;
-+  plugin.keyGesture.isTracking = false;
-+  plugin.keyGesture.done = false;
-+}
-+
-+export function completeKeyGesture(plugin: EasytoggleSidebar): void {
+   plugin.keyGesture.armed = false;
+   plugin.keyGesture.isTracking = false;
+   plugin.keyGesture.done = false;
+ }
+ 
+ export function completeKeyGesture(plugin: EasytoggleSidebar): void {
+-  clearKeyGestureTimeout(plugin);
 +  // clearKeyGestureTimeout(plugin);
-+  plugin.keyGesture.done = true;
-+  plugin.keyGesture.isTracking = false;
-+}
-+
-+function armKeyGesture(plugin: EasytoggleSidebar): void {
-+  if (plugin.keyGesture.armed) return;
+   plugin.keyGesture.done = true;
+   plugin.keyGesture.isTracking = false;
+ }
+ 
+ function armKeyGesture(plugin: EasytoggleSidebar): void {
+   if (plugin.keyGesture.armed) return;
+-  clearKeyGestureTimeout(plugin);
 +  // clearKeyGestureTimeout(plugin);
-+  plugin.keyGesture.armed = true;
-+  plugin.keyGesture.done = false;
+   plugin.keyGesture.armed = true;
+   plugin.keyGesture.done = false;
+-  plugin.keyGesture.resetTimeout = setTimeout(
+-    () => resetKeyGesture(plugin),
+-    UI_CONSTANTS.GESTURE_TIMEOUT_MS
+-  );
 +  // plugin.keyGesture.resetTimeout = setTimeout(
 +  //   () => resetKeyGesture(plugin),
 +  //   UI_CONSTANTS.GESTURE_TIMEOUT_MS
 +  // );
-+}
-+
-+export function resetGestureState(plugin: EasytoggleSidebar): void {
-+  resetKeyGesture(plugin);
-+  plugin.mouse.isButtonDown = false;
-+}
-+
- /**
-  * Arms the modifier+swipe gesture once the required modifier combination
-  * (settings.trackpadModifiers, e.g. Ctrl, Alt, Shift, Meta, or any combo)
-  * is fully held. Only arms the flag; the actual start point is set on the
-- * first subsequent mousemove event (see mousemoveHandler), since
-+ * first subsequent pointermove event (see mousemoveHandler), since
-  * KeyboardEvent carries no cursor position to seed startX/startY from.
-  */
- export function keydownHandler(plugin: EasytoggleSidebar, e: KeyboardEvent): void {
-   const { keyGesture, settings } = plugin;
-   if (!settings.useTrackpadSwipe) return;
--  if (!MODIFIER_KEYS.has(e.key)) return;
-+  if (!MODIFIER_KEYS.has(e.key) || e.repeat) return;
-   if (plugin.mouse.isButtonDown) return;
- 
-   if (areModifiersExactMatch(e, settings)) {
-     if (!keyGesture.armed) {
--      keyGesture.armed = true;
--      keyGesture.done = false;
-+      armKeyGesture(plugin);
-     }
-   } else if (keyGesture.armed) {
-     // An extra modifier was added on top of an already-matching combination:
-     // the key state no longer matches exactly, so disarm to avoid the next
-     // mouse move wrongly triggering a gesture.
--    keyGesture.armed = false;
--    keyGesture.isTracking = false;
--    keyGesture.done = false;
-+    resetKeyGesture(plugin);
-   }
  }
  
-@@ -37,12 +73,10 @@ export function keydownHandler(plugin: EasytoggleSidebar, e: KeyboardEvent): voi
-  * mainly cleans up a gesture that never crossed the threshold.
-  */
- export function keyupHandler(plugin: EasytoggleSidebar, e: KeyboardEvent): void {
--  const { keyGesture, settings } = plugin;
-+  const { settings } = plugin;
-   if (!MODIFIER_KEYS.has(e.key)) return;
-   if (areModifiersExactMatch(e, settings)) return;
--  keyGesture.armed = false;
--  keyGesture.isTracking = false;
--  keyGesture.done = false;
-+  resetKeyGesture(plugin);
- }
- 
- /**
-@@ -53,9 +87,7 @@ export function pointerDownHandler(plugin: EasytoggleSidebar, _e: PointerEvent):
-   plugin.mouse.isButtonDown = true;
-   // If the gesture was already armed (modifiers held before the click),
-   // disarm it immediately so it can't trigger mid-drag.
--  plugin.keyGesture.armed = false;
--  plugin.keyGesture.isTracking = false;
--  plugin.keyGesture.done = false;
-+  resetKeyGesture(plugin);
- }
- 
- export function pointerUpHandler(plugin: EasytoggleSidebar, _e: PointerEvent): void {
-diff --git a/src/main.ts b/src/main.ts
-index 828fae7..04a17ca 100644
---- a/src/main.ts
-+++ b/src/main.ts
-@@ -14,7 +14,8 @@ import {
-   keyupHandler,
-   pointerBlockHandler,
-   pointerDownHandler,
--  pointerUpHandler
-+  pointerUpHandler,
-+  resetGestureState
- } from './keyGesture.ts';
- import { WelcomeModal } from './welcome.ts';
- 
-@@ -37,6 +38,15 @@ export default class EasytoggleSidebar extends Plugin {
-     // Register on the main window's document.
-     this.registerDomEvents(document);
- 
-+    // A modifier or pointer button can be released while Obsidian is not
-+    // focused. Reset both states so returning to the window cannot continue
-+    // an old gesture or leave a stale button state behind.
-+    this.registerDomEvent(window, 'blur', () => resetGestureState(this));
-+    this.registerDomEvent(window, 'focus', () => resetGestureState(this));
-+    this.registerDomEvent(document, 'visibilitychange', () => {
-+      if (document.hidden) resetGestureState(this);
-+    });
-+
-     // Register on any already-open popout windows and on windows opened later,
-     // so gestures and Toggle Pin work in secondary windows too. Leaves inside
-     // the same popout share a single document, so dedupe before registering.
-@@ -63,11 +73,16 @@ export default class EasytoggleSidebar extends Plugin {
-     const isMainWindow = doc === document;
- 
-     if (isMainWindow) {
--      this.registerDomEvent(doc, 'mousemove', (e: MouseEvent) =>
--        mousemoveHandler(this, e)
-+      // Handle pointer movement directly instead of relying on compatibility
-+      // mousemove events, which can be blocked while the gesture is armed.
-+      this.registerDomEvent(
-+        doc,
-+        'pointermove',
-+        (e: PointerEvent) => mousemoveHandler(this, e),
-+        true
-       );
-       this.registerDomEvent(doc, 'click', autoHide.bind(this));
--      // keydown/keyup scoped to the main window, matching mousemove above:
-+      // keydown/keyup scoped to the main window, matching pointer movement above:
-       // this is where the swipe gesture is actually captured.
-       this.registerDomEvent(doc, 'keydown', (e: KeyboardEvent) =>
-         keydownHandler(this, e)
-@@ -88,6 +103,12 @@ export default class EasytoggleSidebar extends Plugin {
-         (e: PointerEvent) => pointerUpHandler(this, e),
-         true
-       );
-+      this.registerDomEvent(
-+        doc,
-+        'pointercancel',
-+        () => resetGestureState(this),
-+        true
-+      );
- 
-       // Block pointer events in capture phase while the gesture is armed,
-       // so views like Canvas can't interpret Ctrl+drag as a marquee selection.
-diff --git a/src/mouseMove.ts b/src/mouseMove.ts
-index 5996f0a..c9a0996 100644
---- a/src/mouseMove.ts
-+++ b/src/mouseMove.ts
-@@ -1,14 +1,23 @@
- import { getLeftSplit, getRightSplit, toggleBothSidebars, toggleIf } from './barTools.ts';
- import type EasytoggleSidebar from './main.ts';
- import { revealActiveFile } from './reveal.ts';
-+import { areModifiersExactMatch } from './utils/modifierUtils.ts';
-+import { completeKeyGesture, resetKeyGesture } from './keyGesture.ts';
- 
--export function mousemoveHandler(plugin: EasytoggleSidebar, e: MouseEvent): void {
-+export function mousemoveHandler(plugin: EasytoggleSidebar, e: PointerEvent): void {
-   const { keyGesture, settings } = plugin;
- 
-   if (!settings.useTrackpadSwipe) return;
-   if (!keyGesture.armed || keyGesture.done) return;
- 
--  // First mousemove after arming: seed the start position.
-+  // A modifier or focus can be lost while Obsidian is in the background.
-+  // Never continue a gesture with stale state or during a click-and-drag.
-+  if (!document.hasFocus() || !areModifiersExactMatch(e, settings) || e.buttons !== 0) {
-+    resetKeyGesture(plugin);
-+    return;
-+  }
-+
-+  // First pointermove after arming: seed the start position.
-   if (!keyGesture.isTracking) {
-     keyGesture.isTracking = true;
-     keyGesture.startX = e.clientX;
-@@ -36,10 +45,9 @@ export function mousemoveHandler(plugin: EasytoggleSidebar, e: MouseEvent): void
-       // Horizontal swipe → left or right sidebar
-       toggleIf(deltaX < 0 ? getLeftSplit(plugin.app) : getRightSplit(plugin.app));
-     }
--    // Mark gesture as done so further mousemoves are ignored until the
--    // modifiers are released and re-armed.
--    keyGesture.done = true;
--    keyGesture.isTracking = false;
-+    // Mark gesture as done so further pointer moves are ignored until the
-+    // modifiers are released and re-armed. Also cancel the fixed deadline.
-+    completeKeyGesture(plugin);
-   }
-   e.preventDefault();
- }
-diff --git a/src/mouseUp.ts b/src/mouseUp.ts
-index dd5849e..6a2e918 100644
---- a/src/mouseUp.ts
-+++ b/src/mouseUp.ts
-@@ -8,14 +8,14 @@ export async function mouseupHandler(
-   plugin: EasytoggleSidebar,
-   app: App,
-   evt: MouseEvent,
--  _isMainWindow: boolean
-+  isMainWindow: boolean
- ): Promise<void> {
-   if (evt.button !== 0) return;
-   const target = evt.target as HTMLElement;
- 
-   // Single left click: reveal file in explorer (with modifiers held)
-   if (evt.detail === 1) {
--    if (plugin.settings.reveal) {
-+    if (isMainWindow && plugin.settings.reveal) {
-       await handleRevealClick(app, evt, plugin.settings, target);
-     }
-     return;
+ export function resetGestureState(plugin: EasytoggleSidebar): void {
 diff --git a/src/state/keyGestureState.ts b/src/state/keyGestureState.ts
-index f9d81c0..a7dd0d9 100644
+index 580a582..a7dd0d9 100644
 --- a/src/state/keyGestureState.ts
 +++ b/src/state/keyGestureState.ts
-@@ -3,7 +3,9 @@ export class KeyGestureState {
-   isTracking = false;
-   startX = 0;
-   startY = 0;
--  /** Set to true after a successful toggle to ignore further mousemoves
-+  /** Set to true after a successful toggle to ignore further pointer moves
+@@ -6,6 +6,6 @@ export class KeyGestureState {
+   /** Set to true after a successful toggle to ignore further pointer moves
     *  until the modifiers are released and re-armed. */
    done = false;
+-  /** Fixed cancellation deadline, armed when the modifier gesture starts. */
+-  resetTimeout: ReturnType<typeof setTimeout> | null = null;
 +  // Timer désactivé temporairement ; le reset au focus reste actif.
 +  // resetTimeout: ReturnType<typeof setTimeout> | null = null;
  }

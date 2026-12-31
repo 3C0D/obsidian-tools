@@ -1,6 +1,6 @@
 # Changements appliqués — Easy Toggle Sidebars
 
-Base du patch : `master` **`f838112`** (`fix(reveal): améliorer la fiabilité de la révélation du fichier actif`). Le patch est préparé dans Arena ; aucun push n’a été fait vers le dépôt du plugin.
+Base du patch recalculé : `master` **`0c7de52`** (`update`). Ce commit contient déjà les corrections `pointermove`, `buttons`, le reset au focus et les autres changements des sept fichiers. Le patch courant ne contient donc que le commentaire du timer dans `src/constants/index.ts`, `src/keyGesture.ts` et `src/state/keyGestureState.ts`. Aucun push n’a été fait par Arena vers le dépôt du plugin.
 
 ## Corrections préparées
 
@@ -19,6 +19,7 @@ Base du patch : `master` **`f838112`** (`fix(reveal): améliorer la fiabilité d
 
 ## Validation locale
 
+- Patch recalculé contre `0c7de52` appliqué avec index sur un clone propre, contrôle inverse et comparaison du diff réussis.
 - `tsc --noEmit -skipLibCheck` : réussi.
 - `yarn lint` : réussi.
 - `yarn build` : réussi dans le clone temporaire.
