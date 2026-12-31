@@ -1,7 +1,7 @@
 import { App, Modal, Setting } from 'obsidian';
-import { desktopFs, getNodePath } from './desktop-node.ts';
-import { confirmDevPluginOverwrites } from './common/generic-confirm-modal.ts';
-import type Tools from './main.ts';
+import { desktopFs, getNodePath } from '../desktop-node.ts';
+import { confirmDevPluginOverwrites } from '../modals/generic-confirm-modal.ts';
+import type Tools from '../main.ts';
 import {
 	findDevPluginOverwrites,
 	PluginSelectionModal,
@@ -125,9 +125,10 @@ class MigrateModal extends Modal {
 					destination,
 					null
 				);
+				if (this.resolved) return;
 				if (overwrites.length > 0) {
 					const confirmed = await this.confirmDevOverwrites(overwrites);
-					if (!confirmed) return;
+					if (!confirmed || this.resolved) return;
 				}
 			}
 

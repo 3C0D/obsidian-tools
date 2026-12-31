@@ -1,13 +1,13 @@
 import { App, Notice } from 'obsidian';
-import { desktopFs, getNodePath } from './desktop-node.ts';
-import type Tools from './main.ts';
-import { openMigrateModal } from './migrateProfileModal.ts';
+import { desktopFs, getNodePath } from '../desktop-node.ts';
+import type Tools from '../main.ts';
+import { openMigrateModal } from './migrate-profile-modal.ts';
 import {
 	findDestinationPluginDir,
 	indexPluginDirectories,
 	type PluginTransferSelection
 } from './plugin-selection-modal.ts';
-import { isPathInside, normalizeVaultPath, picker } from './utils.ts';
+import { isPathInside, normalizeVaultPath, picker } from '../utils.ts';
 
 /**
  * Desktop-only migration of vault configuration directories and JSON files between two vaults.

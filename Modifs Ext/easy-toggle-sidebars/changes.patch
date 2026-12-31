@@ -1,0 +1,79 @@
+diff --git a/src/constants/index.ts b/src/constants/index.ts
+index a1922df..e277f66 100644
+--- a/src/constants/index.ts
++++ b/src/constants/index.ts
+@@ -5,7 +5,7 @@ export const UI_CONSTANTS = {
+   NOTICE_DURATION: 2000,
+   TRACKPAD_THRESHOLD_MIN: 30,
+   TRACKPAD_THRESHOLD_MAX: 200,
+-  GESTURE_TIMEOUT_MS: 2000,
++  // GESTURE_TIMEOUT_MS: 2000,
+   MIN_EDITOR_WIDTH: 200,
+   MAX_EDITOR_WIDTH: 800
+ } as const;
+diff --git a/src/keyGesture.ts b/src/keyGesture.ts
+index ef3b404..a9d8190 100644
+--- a/src/keyGesture.ts
++++ b/src/keyGesture.ts
+@@ -1,38 +1,40 @@
+ import type EasytoggleSidebar from './main.ts';
+-import { UI_CONSTANTS } from './constants/index.ts';
++// import { UI_CONSTANTS } from './constants/index.ts';
+ import { areModifiersExactMatch } from './utils/modifierUtils.ts';
+ 
+ const MODIFIER_KEYS = new Set(['Control', 'Alt', 'Shift', 'Meta', 'AltGraph']);
+ 
++/*
+ export function clearKeyGestureTimeout(plugin: EasytoggleSidebar): void {
+   if (plugin.keyGesture.resetTimeout !== null) {
+     clearTimeout(plugin.keyGesture.resetTimeout);
+     plugin.keyGesture.resetTimeout = null;
+   }
+ }
++*/
+ 
+ export function resetKeyGesture(plugin: EasytoggleSidebar): void {
+-  clearKeyGestureTimeout(plugin);
++  // clearKeyGestureTimeout(plugin);
+   plugin.keyGesture.armed = false;
+   plugin.keyGesture.isTracking = false;
+   plugin.keyGesture.done = false;
+ }
+ 
+ export function completeKeyGesture(plugin: EasytoggleSidebar): void {
+-  clearKeyGestureTimeout(plugin);
++  // clearKeyGestureTimeout(plugin);
+   plugin.keyGesture.done = true;
+   plugin.keyGesture.isTracking = false;
+ }
+ 
+ function armKeyGesture(plugin: EasytoggleSidebar): void {
+   if (plugin.keyGesture.armed) return;
+-  clearKeyGestureTimeout(plugin);
++  // clearKeyGestureTimeout(plugin);
+   plugin.keyGesture.armed = true;
+   plugin.keyGesture.done = false;
+-  plugin.keyGesture.resetTimeout = setTimeout(
+-    () => resetKeyGesture(plugin),
+-    UI_CONSTANTS.GESTURE_TIMEOUT_MS
+-  );
++  // plugin.keyGesture.resetTimeout = setTimeout(
++  //   () => resetKeyGesture(plugin),
++  //   UI_CONSTANTS.GESTURE_TIMEOUT_MS
++  // );
+ }
+ 
+ export function resetGestureState(plugin: EasytoggleSidebar): void {
+diff --git a/src/state/keyGestureState.ts b/src/state/keyGestureState.ts
+index 580a582..a7dd0d9 100644
+--- a/src/state/keyGestureState.ts
++++ b/src/state/keyGestureState.ts
+@@ -6,6 +6,6 @@ export class KeyGestureState {
+   /** Set to true after a successful toggle to ignore further pointer moves
+    *  until the modifiers are released and re-armed. */
+   done = false;
+-  /** Fixed cancellation deadline, armed when the modifier gesture starts. */
+-  resetTimeout: ReturnType<typeof setTimeout> | null = null;
++  // Timer désactivé temporairement ; le reset au focus reste actif.
++  // resetTimeout: ReturnType<typeof setTimeout> | null = null;
+ }

@@ -170,6 +170,34 @@ async function isDescendantPath(parent: string, child: string): Promise<boolean>
 }
 
 /**
+ * Moves an existing destination aside to a temporary sibling path while `action` runs.
+ * Removes the backup on success, or restores it if `action` throws.
+ */
+async function replaceWithBackup(
+	dest: string,
+	action: () => Promise<void>
+): Promise<void> {
+	const fs = getNodeFs();
+	const backupPath = `${dest}.tmp-backup-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+	await fs.promises.rename(dest, backupPath);
+	try {
+		await action();
+		await remove(backupPath);
+	} catch (error) {
+		try {
+			await remove(dest);
+			await fs.promises.rename(backupPath, dest);
+		} catch (restoreErr) {
+			console.error(
+				`Failed to restore backup "${backupPath}" to "${dest}":`,
+				restoreErr
+			);
+		}
+		throw error;
+	}
+}
+
+/**
  * Creates an `EEXIST` error matching Node's filesystem error shape.
  */
 function createExistsError(dest: string): NodeJS.ErrnoException {
@@ -208,9 +236,6 @@ async function copy(
 			return;
 		}
 		await ensureDir(path.dirname(dest));
-		if (overwrite && destLstats) {
-			await remove(dest);
-		}
 		const linkTarget = await fs.promises.readlink(src);
 		let linkType: 'dir' | 'file' | undefined;
 		try {
@@ -219,11 +244,21 @@ async function copy(
 		} catch {
 			// Broken symlink: preserve the link target without a type hint
 		}
-		await fs.promises.symlink(linkTarget, dest, linkType);
+		const createLink = async (): Promise<void> => {
+			await fs.promises.symlink(linkTarget, dest, linkType);
+		};
+		if (overwrite && destLstats) {
+			await replaceWithBackup(dest, createLink);
+		} else {
+			await createLink();
+		}
 		return;
 	}
 
 	if (srcLstats.isDirectory()) {
+		if (visitedDirs.size === 0 && (await isDescendantPath(src, dest))) {
+			throw new Error(`Cannot copy directory "${src}" into itself ("${dest}")`);
+		}
 		const canonicalSrc = await canonicalizePath(src);
 		if (visitedDirs.has(canonicalSrc)) {
 			return;
@@ -302,13 +337,7 @@ async function move(
 				destLstats.isDirectory() !== srcLstats.isDirectory())
 	);
 
-	let backupPath: string | null = null;
-	if (needsBackup) {
-		backupPath = `${dest}.tmp-backup-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-		await fs.promises.rename(dest, backupPath);
-	}
-
-	try {
+	const performMove = async (): Promise<void> => {
 		try {
 			await fs.promises.rename(src, dest);
 		} catch (error) {
@@ -319,22 +348,12 @@ async function move(
 				throw error;
 			}
 		}
-		if (backupPath) {
-			await remove(backupPath);
-		}
-	} catch (error) {
-		if (backupPath) {
-			try {
-				await remove(dest);
-				await fs.promises.rename(backupPath, dest);
-			} catch (restoreErr) {
-				console.error(
-					`Failed to restore backup "${backupPath}" to "${dest}":`,
-					restoreErr
-				);
-			}
-		}
-		throw error;
+	};
+
+	if (needsBackup) {
+		await replaceWithBackup(dest, performMove);
+	} else {
+		await performMove();
 	}
 }
 

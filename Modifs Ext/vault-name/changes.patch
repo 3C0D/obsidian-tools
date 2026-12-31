@@ -1,0 +1,33 @@
+diff --git a/manifest.json b/manifest.json
+index e7560a5..2a40a72 100644
+--- a/manifest.json
++++ b/manifest.json
+@@ -7,4 +7,4 @@
+   "author": "3C0D",
+   "authorUrl": "https://github.com/3C0D",
+   "isDesktopOnly": true
+-}
+\ No newline at end of file
++}
+diff --git a/package.json b/package.json
+index bfa9e7d..de367ac 100644
+--- a/package.json
++++ b/package.json
+@@ -51,4 +51,4 @@
+     "yarn": ">=1.22.0"
+   },
+   "type": "module"
+-}
+\ No newline at end of file
++}
+diff --git a/versions.json b/versions.json
+index fb4c6da..0454b0f 100644
+--- a/versions.json
++++ b/versions.json
+@@ -20,4 +20,4 @@
+   "4.2.2": "1.1.0",
+   "4.2.3": "1.1.0",
+   "4.2.4": "1.1.0"
+-}
+\ No newline at end of file
++}

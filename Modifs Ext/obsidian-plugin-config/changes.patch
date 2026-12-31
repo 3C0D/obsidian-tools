@@ -1,0 +1,487 @@
+diff --git a/bin/obsidian-inject.js b/bin/obsidian-inject.js
+index eeda78a..a9c713d 100644
+--- a/bin/obsidian-inject.js
++++ b/bin/obsidian-inject.js
+@@ -36,11 +36,11 @@ Injection system for autonomous Obsidian plugins
+ USAGE:
+   obsidian-inject                    # Inject in current directory (with confirmation)
+   obsidian-inject <path>             # Inject by path (with confirmation)
+-  obsidian-inject <path> --yes       # Inject without confirmation
++  obsidian-inject <path> --yes       # Auto-confirm config; README changes still ask
+   obsidian-inject --help, -h         # Show this help
+ 
+ OPTIONS:
+-  --yes, -y                          # Skip confirmation prompts (auto-confirm all)
++  --yes, -y                          # Auto-confirm config; README changes still ask
+   --dry-run                          # Verification only (no changes)
+ 
+ EXAMPLES:
+@@ -97,7 +97,9 @@ async function main() {
+ 
+   console.log(`🎯 Obsidian Plugin Config - Global Injection`);
+   console.log(`📁 Target: ${targetPath}`);
+-  console.log(`❓ Confirmation: ${noConfirm ? 'Disabled (auto-confirm)' : 'Enabled'}`);
++  console.log(
++    `❓ Confirmation: ${noConfirm ? 'Configuration auto-confirm; README changes still ask' : 'Enabled'}`
++  );
+   console.log(`📦 From: ${packageRoot}\n`);
+ 
+   try {
+diff --git a/scripts/build-npm.ts b/scripts/build-npm.ts
+index a720612..75a44c1 100644
+--- a/scripts/build-npm.ts
++++ b/scripts/build-npm.ts
+@@ -61,11 +61,11 @@ Injection system for autonomous Obsidian plugins
+ USAGE:
+   obsidian-inject                    # Inject in current directory (with confirmation)
+   obsidian-inject <path>             # Inject by path (with confirmation)
+-  obsidian-inject <path> --yes       # Inject without confirmation
++  obsidian-inject <path> --yes       # Auto-confirm config; README changes still ask
+   obsidian-inject --help, -h         # Show this help
+ 
+ OPTIONS:
+-  --yes, -y                          # Skip confirmation prompts (auto-confirm all)
++  --yes, -y                          # Auto-confirm config; README changes still ask
+   --dry-run                          # Verification only (no changes)
+ 
+ EXAMPLES:
+@@ -122,7 +122,7 @@ async function main() {
+ 
+   console.log(\`🎯 Obsidian Plugin Config - Global Injection\`);
+   console.log(\`📁 Target: \${targetPath}\`);
+-  console.log(\`❓ Confirmation: \${noConfirm ? 'Disabled (auto-confirm)' : 'Enabled'}\`);
++  console.log(\`❓ Confirmation: \${noConfirm ? 'Configuration auto-confirm; README changes still ask' : 'Enabled'}\`);
+   console.log(\`📦 From: \${packageRoot}\\n\`);
+ 
+   try {
+diff --git a/scripts/inject-core.ts b/scripts/inject-core.ts
+index b395dec..755cdbd 100644
+--- a/scripts/inject-core.ts
++++ b/scripts/inject-core.ts
+@@ -188,7 +188,9 @@ export async function showInjectionPlan(
+   console.log(`   ✅ Required dependencies`);
+ 
+   if (autoConfirm) {
+-    console.log(`\n✅ Auto-confirming all file replacements...`);
++    console.log(
++      `\n✅ Auto-confirming configuration files... README changes still require confirmation.`
++    );
+     return true;
+   }
+ 
+@@ -210,6 +212,8 @@ export async function cleanOldScripts(
+     'update-version',
+     'release',
+     'help',
++    'check-versions',
++    'main-module',
+     'constants',
+     'env',
+     'reload',
+@@ -316,6 +320,149 @@ function applyReleaseTestPreference(template: string, enabled: boolean): string
+     .replace(RELEASE_TEST_LINE_RE, '$1yarn test');
+ }
+ 
++const DEVELOPMENT_HEADING_RE = /^##[ \t]+(?:Development|Développement)[ \t]*\r?$/im;
++const OBSIDIAN_SAMPLE_HEADING_RE = /^#[ \t]+Obsidian Sample Plugin[ \t]*\r?$/im;
++const README_TEMPLATE = 'templates/README.development.md';
++
++type ReadmeOperation =
++  | { kind: 'create'; content: string }
++  | { kind: 'backup-and-create'; content: string; backupPath: string }
++  | { kind: 'update'; content: string };
++
++/**
++ * Return whether the README is the original Obsidian sample document.
++ */
++export function isObsidianSampleReadme(readme: string): boolean {
++  return OBSIDIAN_SAMPLE_HEADING_RE.test(readme);
++}
++
++/**
++ * Extract the editable body from the complete README template.
++ */
++function getTemplateBody(template: string): string {
++  const normalizedTemplate = template.replace(/\r\n/g, '\n');
++  const heading = DEVELOPMENT_HEADING_RE.exec(normalizedTemplate);
++  if (!heading) {
++    throw new Error('The README template must contain a ## Development heading');
++  }
++  return normalizedTemplate
++    .slice(heading.index + heading[0].length)
++    .replace(/^\n+/, '')
++    .trim();
++}
++
++/**
++ * Replace only the existing Development section. Content before it and after
++ * the next level-one or level-two heading is preserved.
++ * Returns null when the README has no Development heading.
++ */
++export function replaceDevelopmentSection(
++  readme: string,
++  template: string
++): string | null {
++  const heading = DEVELOPMENT_HEADING_RE.exec(readme);
++  if (!heading) return null;
++
++  const eol = readme.includes('\r\n') ? '\r\n' : '\n';
++  const sectionStart = heading.index + heading[0].length;
++  const nextHeading = /^#{1,2}[ \t]+[^\r\n]*\r?$/m.exec(readme.slice(sectionStart));
++  const sectionEnd = nextHeading ? sectionStart + nextHeading.index : readme.length;
++  const body = getTemplateBody(template).replace(/\n/g, eol);
++  const prefix = readme.slice(0, heading.index);
++  const currentHeading = readme.slice(heading.index, sectionStart).replace(/\r$/, '');
++  const suffix = readme.slice(sectionEnd);
++  const updated = `${prefix}${currentHeading}${eol}${eol}${body}`;
++  return suffix ? `${updated}${eol}${eol}${suffix}` : `${updated}${eol}`;
++}
++
++/**
++ * Find a backup name without overwriting an existing file.
++ */
++async function getAvailableBackupPath(readmePath: string): Promise<string> {
++  const directory = path.dirname(readmePath);
++  for (let index = 1; ; index += 1) {
++    const suffix = index === 1 ? '' : `-${index}`;
++    const candidate = path.join(directory, `README.obsidian-sample${suffix}.md`);
++    if (!(await isValidPath(candidate))) return candidate;
++  }
++}
++
++/**
++ * Propose creating or updating a README from the complete template.
++ * Unlike other injected files, this always asks before writing, including with --yes.
++ */
++export async function promptReadmeUpdate(targetPath: string): Promise<void> {
++  const readmePath = path.join(targetPath, 'README.md');
++  const template = await copyFromLocal(README_TEMPLATE);
++  let operation: ReadmeOperation | null = null;
++
++  if (!(await isValidPath(readmePath))) {
++    operation = { kind: 'create', content: template };
++  } else {
++    const current = await readFile(readmePath, 'utf8');
++    if (isObsidianSampleReadme(current)) {
++      operation = {
++        kind: 'backup-and-create',
++        content: template,
++        backupPath: await getAvailableBackupPath(readmePath)
++      };
++    } else {
++      const updated = replaceDevelopmentSection(current, template);
++      if (updated !== null && updated !== current) {
++        operation = { kind: 'update', content: updated };
++      }
++    }
++  }
++
++  if (!operation) return;
++
++  const question =
++    operation.kind === 'create'
++      ? '   Create README.md from the Development template?'
++      : operation.kind === 'backup-and-create'
++        ? `   README.md is the original Obsidian sample. Rename it to ${path.basename(operation.backupPath)} and create a new README.md?`
++        : '   Replace only the Development section in README.md, preserving the rest?';
++
++  console.log('\n📄 README.md change available.');
++  const rl = createReadlineInterface();
++  let shouldUpdate: boolean;
++  try {
++    shouldUpdate = await askConfirmation(question, rl);
++  } finally {
++    rl.close();
++  }
++
++  if (!shouldUpdate) {
++    console.log(
++      operation.kind === 'create'
++        ? '   ⏭️ Skipped README.md creation'
++        : '   ⏭️ Kept existing README.md'
++    );
++    return;
++  }
++
++  if (operation.kind === 'backup-and-create') {
++    await rename(readmePath, operation.backupPath);
++    try {
++      await writeFile(readmePath, operation.content, 'utf8');
++    } catch (error) {
++      await rename(operation.backupPath, readmePath);
++      throw error;
++    }
++    console.log(
++      `   ✅ Saved original as ${path.basename(operation.backupPath)} and created README.md`
++    );
++    return;
++  }
++
++  await writeFile(readmePath, operation.content, 'utf8');
++  console.log(
++    operation.kind === 'create'
++      ? '   ✅ Created README.md from the Development template'
++      : '   ✅ Updated README.md Development section'
++  );
++}
++
+ /**
+  * Build the full list of files to inject, with source and destination paths
+  */
+@@ -331,6 +478,8 @@ function buildFileList(targetPath: string): FileEntry[] {
+     'templates/scripts/update-version.ts',
+     'templates/scripts/release.ts',
+     'templates/scripts/help.ts',
++    'templates/scripts/check-versions.ts',
++    'templates/scripts/main-module.ts',
+     'templates/scripts/constants.ts',
+     'templates/scripts/env.ts',
+     'templates/scripts/reload.ts',
+@@ -878,6 +1027,7 @@ export async function performInjection(
+       targetPath,
+       autoConfirm
+     );
++    await promptReadmeUpdate(targetPath);
+     await cleanNpmArtifactsIfNeeded(targetPath);
+     await ensureTsxInstalled(targetPath);
+     await injectScripts(targetPath, approvedDests, enableReleaseTests);
+diff --git a/scripts/inject-path.ts b/scripts/inject-path.ts
+index aebb9a4..091852d 100644
+--- a/scripts/inject-path.ts
++++ b/scripts/inject-path.ts
+@@ -38,7 +38,9 @@ async function main(): Promise<void> {
+       console.error(`❌ Usage: yarn inject-path <plugin-directory> [options]`);
+       console.error(`   Example: yarn inject-path ../my-obsidian-plugin`);
+       console.error(`   Options:`);
+-      console.error(`     --yes, -y           Auto-confirm injection`);
++      console.error(
++        `     --yes, -y           Auto-confirm configuration; README changes still ask`
++      );
+       console.error(`     --dry-run           Check only (no injection)`);
+       console.error(`   Shortcuts:`);
+       console.error(`     yarn check-plugin ../plugin    # Verification only`);
+diff --git a/templates/.github/workflows/release.yml b/templates/.github/workflows/release.yml
+index 5e2ea73..ce3623d 100644
+--- a/templates/.github/workflows/release.yml
++++ b/templates/.github/workflows/release.yml
+@@ -24,11 +24,19 @@ jobs:
+           corepack enable
+           yarn --version
+ 
+-      # Build the plugin
++      - name: Install
++        run: yarn install --frozen-lockfile
++
++      - name: Version files agree
++        run: yarn check:versions
++
++      - name: Lint
++        run: yarn lint
++
++      # Build the plugin; enabled tests run before the build
+       - name: Build
+         id: build
+         run: |
+-          yarn install --frozen-lockfile
+           # Uncomment to run tests before releasing
+           # yarn test
+           yarn build
+diff --git a/templates/README.development.md b/templates/README.development.md
+new file mode 100644
+index 0000000..4f01f9c
+--- /dev/null
++++ b/templates/README.development.md
+@@ -0,0 +1,21 @@
++
++
++## Development
++
++### Tests
++
++- `yarn test` runs all test files in `tests/`.
++- `yarn tsx --test tests/<file>.test.ts` runs one test file; replace `<file>` with the desired file name.
++
++### Versions
++
++- `yarn v` / `yarn update-version` updates `manifest.json`, `package.json` and `versions.json`.
++- `yarn check:versions` verifies that the current version and `minAppVersion` agree across those files.
++
++### Release
++
++`yarn release` runs `yarn check:versions`, `yarn lint`, `yarn test` and `yarn build`, in that order, before preparing and pushing the version tag.
++
++The GitHub release workflow installs dependencies with the lockfile, then runs the version check and lint. It runs `yarn test` before `yarn build` only when the corresponding line is uncommented.
++
++If `.github/workflows/release.yml` contains `# yarn test`, remove `#` to run the tests before the build and publication. You can also choose this option during injection.
+diff --git a/templates/package.json.template b/templates/package.json.template
+index 8deb77a..61a2988 100644
+--- a/templates/package.json.template
++++ b/templates/package.json.template
+@@ -21,6 +21,7 @@
+     "lint": "eslint . --ext .ts",
+     "lint:fix": "eslint . --ext .ts --fix",
+     "test": "tsx --test \"tests/**/*.test.ts\"",
++    "check:versions": "tsx scripts/check-versions.ts",
+     "prettier": "prettier --check '**/*.{ts,json}'",
+     "prettier:fix": "prettier --write '**/*.{ts,json}'"
+   },
+diff --git a/templates/scripts/check-versions.ts b/templates/scripts/check-versions.ts
+new file mode 100644
+index 0000000..50a79a1
+--- /dev/null
++++ b/templates/scripts/check-versions.ts
+@@ -0,0 +1,63 @@
++import fs from 'node:fs';
++import path from 'node:path';
++import { isMainModule } from './main-module.ts';
++
++/**
++ * The version lives in three files that nothing compared until now: the manifest
++ * Obsidian reads, the package.json the release scripts read, and versions.json which
++ * maps each plugin version to the minimum Obsidian version that supports it.
++ * A half-finished version bump would publish an inconsistent release.
++ */
++type Versions = Record<string, string>;
++
++export function checkVersions(root = process.cwd()): string[] {
++  const problems: string[] = [];
++  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8')) as {
++    version?: string;
++    minAppVersion?: string;
++  };
++  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as {
++    version?: string;
++  };
++  const versionsPath = path.join(root, 'versions.json');
++  if (!fs.existsSync(versionsPath)) {
++    return ['versions.json is missing'];
++  }
++  const versions = JSON.parse(fs.readFileSync(versionsPath, 'utf8')) as Versions;
++
++  if (!manifest.version) problems.push('manifest.json has no version');
++  if (!pkg.version) problems.push('package.json has no version');
++  if (manifest.version !== pkg.version) {
++    problems.push(
++      `manifest.json (${manifest.version ?? 'missing'}) and package.json (${pkg.version ?? 'missing'}) disagree`
++    );
++  }
++  const minAppVersion = manifest.minAppVersion;
++  if (!minAppVersion) {
++    problems.push('manifest.json has no minAppVersion');
++  } else if (versions[manifest.version ?? ''] !== minAppVersion) {
++    problems.push(
++      `versions.json["${manifest.version ?? ''}"] is ${versions[manifest.version ?? ''] ?? 'missing'}, ` +
++        `expected minAppVersion ${minAppVersion}`
++    );
++  }
++  const known = Object.keys(versions);
++  if (known.length === 0) problems.push('versions.json is empty');
++  const newest = known.sort((left, right) => left.localeCompare(right, undefined, { numeric: true })).at(-1);
++  if (newest && manifest.version && newest !== manifest.version) {
++    problems.push(
++      `versions.json does not list the current version (newest entry is ${newest})`
++    );
++  }
++  return problems;
++}
++
++if (isMainModule(import.meta.url)) {
++  const problems = checkVersions();
++  if (problems.length > 0) {
++    for (const problem of problems) console.error(`✗ ${problem}`);
++    process.exitCode = 1;
++  } else {
++    console.log('manifest.json, package.json and versions.json agree.');
++  }
++}
+diff --git a/templates/scripts/help.ts b/templates/scripts/help.ts
+index 1d16e42..82a8064 100644
+--- a/templates/scripts/help.ts
++++ b/templates/scripts/help.ts
+@@ -13,9 +13,11 @@ DEVELOPMENT:
+   yarn build                       # Build production
+   yarn real                        # Build + install in real vault
+   yarn lint, lint:fix             # ESLint check/fix
++  yarn test                        # Run all tests in tests/
++  yarn check:versions              # Check manifest/package/versions consistency
+ 
+ VERSION & RELEASE:
+-  yarn v, update-version           # Update version (package.json + manifest.json)
++  yarn v, update-version           # Update manifest.json, package.json and versions.json
+   yarn release, r                  # Create GitHub release with tag
+ 
+ GIT OPERATIONS:
+diff --git a/templates/scripts/main-module.ts b/templates/scripts/main-module.ts
+new file mode 100644
+index 0000000..975123c
+--- /dev/null
++++ b/templates/scripts/main-module.ts
+@@ -0,0 +1,19 @@
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++
++/**
++ * True when the module is executed directly (`tsx scripts/foo.ts`) rather than
++ * imported by another module.
++ * Comparing `import.meta.url` with a string built from `process.argv[1]` does not work
++ * on Windows, where argv[1] is `C:\dir\foo.ts` and import.meta.url is
++ * `file:///C:/dir/foo.ts`. Both sides are resolved to real paths here.
++ */
++export function isMainModule(metaUrl: string): boolean {
++  const entry = process.argv[1];
++  if (!entry) return false;
++  const normalize = (target: string): string => {
++    const resolved = path.resolve(target).replace(/\\/g, '/');
++    return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
++  };
++  return normalize(fileURLToPath(metaUrl)) === normalize(entry);
++}
+diff --git a/templates/scripts/release.ts b/templates/scripts/release.ts
+index 58920e3..41f4cf6 100644
+--- a/templates/scripts/release.ts
++++ b/templates/scripts/release.ts
+@@ -57,6 +57,26 @@ async function handleExistingTag(tag: string): Promise<boolean> {
+   return true;
+ }
+ 
++/**
++ * Run the same release gate as the GitHub workflow before creating a tag.
++ */
++function runReleaseChecks(): void {
++  const steps: [string, string][] = [
++    ['version files', 'yarn check:versions'],
++    ['lint', 'yarn lint'],
++    ['test suites', 'yarn test'],
++    ['build', 'yarn build']
++  ];
++  for (const [label, command] of steps) {
++    console.log(`\nRelease check: ${label}`);
++    try {
++      gitExec(command);
++    } catch {
++      throw new Error(`Release check failed (${label}). No tag was created.`);
++    }
++  }
++}
++
+ async function createTag(): Promise<void> {
+   // Sync before reading version, committing, or tagging to avoid merge conflicts
+   try {
+@@ -70,6 +90,8 @@ async function createTag(): Promise<void> {
+   const currentVersion = pkg.version || process.env.npm_package_version;
+   const tag = `${currentVersion}`;
+ 
++  runReleaseChecks();
++
+   await checkOrCreateFile(body);
+   const exists = gitOutput('git ls-remote --tags origin').includes(`refs/tags/${tag}`);
+ 
+@@ -122,4 +144,7 @@ async function doNextSteps(message: string, tag: string): Promise<void> {
+     `);
+ }
+ 
+-createTag().catch(console.error);
++createTag().catch((error: unknown) => {
++  console.error(error instanceof Error ? error.message : String(error));
++  process.exitCode = 1;
++});

@@ -4,7 +4,7 @@ import type Tools from '../main.ts';
 import {
 	openImportSourceModal,
 	openTransferConfirmModal
-} from '../common/transfer-modals.ts';
+} from '../modals/transfer-modals.ts';
 import {
 	getIncrementedFilePath,
 	getTransferErrorMessage,

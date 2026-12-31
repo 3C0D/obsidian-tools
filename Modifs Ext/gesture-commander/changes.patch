@@ -1,0 +1,56 @@
+diff --git a/src/gesture-capture.ts b/src/gesture-capture.ts
+index adf1dfc..bf08f71 100644
+--- a/src/gesture-capture.ts
++++ b/src/gesture-capture.ts
+@@ -83,7 +83,7 @@ export class GestureCapture {
+ 
+   handlePointerMove = (event: PointerEvent): void => {
+     if (event.pointerType !== 'mouse') return;
+-    if (this.shouldCancelForFocusOrModal(event)) {
++    if (this.shouldCancelForFocus(event)) {
+       if (this.isCapturing || this.modifierPressed) {
+         this.reset();
+       }
+@@ -148,8 +148,8 @@ export class GestureCapture {
+    * Handles keyup events to detect when modifier keys are released and complete the gesture
+    */
+   handleKeyUp = (event: KeyboardEvent): void => {
+-    // A modal or a background window must not complete a stale gesture.
+-    if (this.shouldCancelForFocusOrModal(event)) {
++    // A background window must not complete a stale gesture.
++    if (this.shouldCancelForFocus(event)) {
+       this.reset();
+       return;
+     }
+@@ -260,13 +260,13 @@ export class GestureCapture {
+   }
+ 
+   /**
+-   * Returns true when the event belongs to a background window or a modal.
+-   * In either case, an ongoing gesture must not continue in the background.
++   * Returns true when the event belongs to a window without focus.
++   * An ongoing gesture must not continue in the background.
+    */
+-  private shouldCancelForFocusOrModal(event: Event): boolean {
++  private shouldCancelForFocus(event: Event): boolean {
+     const target = event.target as HTMLElement | null;
+     const doc = target?.ownerDocument ?? document;
+-    return !doc.hasFocus() || Boolean(doc.querySelector('.modal'));
++    return !doc.hasFocus();
+   }
+ 
+   /**
+diff --git a/src/main.ts b/src/main.ts
+index 87369cb..7eae7e6 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -99,8 +99,7 @@ export default class GestureCommanderPlugin extends Plugin {
+       this.gestureCapture.handleContextMenu as EventListener
+     );
+ 
+-    // Never resume a gesture after a window focus change. This also clears
+-    // state left behind when a modal opens after a successful command.
++    // Never resume a gesture after a window focus change.
+     const win = doc.defaultView;
+     if (win) {
+       this.registerDomEvent(win, 'blur', this.gestureCapture.reset);
