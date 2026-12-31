@@ -18,6 +18,7 @@ Contenu actuel :
   - `idees.md` — évolutions futures à étudier plus tard.
 - `vault-name/changes.patch` — correctif `prettier:fix` pour **`3C0D/Obsidian-Vault-Name-in-Status-Bar`** (déjà poussé en `104aca2`).
 - `easy-toggle-sidebars/` — pour **`3C0D/obsidian-easy-toggle-sidebars`** : patch recalculé contre **`master 0c7de52`**, qui contient déjà les corrections des gestes et du focus ; le patch courant commente temporairement le timer de 2 secondes dans trois fichiers.
+- `gesture-commander/` — pour **`3C0D/obsidian-gesture-commander`** : patch recalculé contre **`master f16f2fa`**, avec annulation de la capture au `blur`/`focus`/fenêtre cachée et protection contre la reprise après perte de focus ou ouverture d’un modal. `maxStrokeTime` reste inchangé.
 - `qps/` — pour **`3C0D/obsidian-quick-plugin-switcher`** :
   - `changes.patch` — patch recalculé contre le `master` QPS **`07db1b9`**, fraîchement cloné depuis GitHub. Les dix fichiers de documentation, commandes, CI, release et tests de release y sont déjà présents ; le patch ne contient que la compatibilité Windows des liens dans `tests/vault-import.test.ts`.
   - `changements-appliques.md` — notes de release : base `07db1b9`, changements déjà committés sur `master`, correctif Windows et résultats de validation.
@@ -33,7 +34,7 @@ Contenu actuel :
 - La version QPS courante est calculée contre `master` **`07db1b9`**. Elle s’applique sur un clone de ce commit ; les autres changements demandés y sont déjà committés.
 - Les commandes `git apply` doivent être lancées **depuis le dépôt cible**, pas depuis `obsidian-tools` : `obsidian-quick-plugin-switcher` pour QPS et `obsidian-plugin-config` pour OPC.
 - Pour OPC, utilise `Modifs Ext/obsidian-plugin-config/changes.patch`, jamais le patch QPS ; la branche OPC est `main`.
-- Il n’est pas nécessaire de faire un commit entre deux applications successives. Dans le dépôt cible, le commit final reste facultatif ; les commits Arena servent à partager les patchs et les notes.
+- Un commit n’est pas nécessaire pour que `git apply` fonctionne, mais il change la base du patch. Si tu utilises `git acp` pour sauvegarder/pousser après une application, le patch suivant doit être recalculé sur ce nouveau HEAD. Ne lance jamais `git acp` pour masquer un échec de `git apply` ; vérifie d’abord `git status --short` et `git apply --check`.
 
 ## Méthode 1 — Depuis VS Code / terminal local (recommandé)
 

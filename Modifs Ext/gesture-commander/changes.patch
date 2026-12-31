@@ -1,0 +1,97 @@
+diff --git a/src/gesture-capture.ts b/src/gesture-capture.ts
+index f2471a5..adf1dfc 100644
+--- a/src/gesture-capture.ts
++++ b/src/gesture-capture.ts
+@@ -35,6 +35,17 @@ export class GestureCapture {
+     this.settings = { ...this.settings, ...settings };
+   }
+ 
++  /**
++   * Cancels the current gesture and clears state that must not survive a
++   * window focus change.
++   */
++  reset = (): void => {
++    this.modifierPressed = false;
++    this.hasMovedWhilePressed = false;
++    this.mouseButtonPressed = false;
++    this.stopCapture();
++  };
++
+   /**
+    * Handles keydown events to detect when modifier keys are pressed
+    */
+@@ -72,6 +83,12 @@ export class GestureCapture {
+ 
+   handlePointerMove = (event: PointerEvent): void => {
+     if (event.pointerType !== 'mouse') return;
++    if (this.shouldCancelForFocusOrModal(event)) {
++      if (this.isCapturing || this.modifierPressed) {
++        this.reset();
++      }
++      return;
++    }
+     if (!this.modifierPressed || this.mouseButtonPressed) {
+       return;
+     }
+@@ -131,6 +148,12 @@ export class GestureCapture {
+    * Handles keyup events to detect when modifier keys are released and complete the gesture
+    */
+   handleKeyUp = (event: KeyboardEvent): void => {
++    // A modal or a background window must not complete a stale gesture.
++    if (this.shouldCancelForFocusOrModal(event)) {
++      this.reset();
++      return;
++    }
++
+     // Check if modifier keys are no longer pressed
+     if (!this.areModifierKeysPressed(event)) {
+       this.modifierPressed = false;
+@@ -224,6 +247,9 @@ export class GestureCapture {
+     this.isCapturing = false;
+     this.currentStroke = [];
+     this.lastPoint = null;
++    // maxStrokeTime is checked from startTime during pointermove. Clearing it
++    // also cancels the deadline when the capture is stopped.
++    this.startTime = 0;
+ 
+     // Restore cursor
+     document.body.style.cursor = '';
+@@ -233,6 +259,16 @@ export class GestureCapture {
+     }
+   }
+ 
++  /**
++   * Returns true when the event belongs to a background window or a modal.
++   * In either case, an ongoing gesture must not continue in the background.
++   */
++  private shouldCancelForFocusOrModal(event: Event): boolean {
++    const target = event.target as HTMLElement | null;
++    const doc = target?.ownerDocument ?? document;
++    return !doc.hasFocus() || Boolean(doc.querySelector('.modal'));
++  }
++
+   /**
+    * Checks if the modifier state exactly matches the configured combination.
+    * This prevents a broader combination from activating a narrower one.
+diff --git a/src/main.ts b/src/main.ts
+index 6d5edba..87369cb 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -98,6 +98,17 @@ export default class GestureCommanderPlugin extends Plugin {
+       'contextmenu',
+       this.gestureCapture.handleContextMenu as EventListener
+     );
++
++    // Never resume a gesture after a window focus change. This also clears
++    // state left behind when a modal opens after a successful command.
++    const win = doc.defaultView;
++    if (win) {
++      this.registerDomEvent(win, 'blur', this.gestureCapture.reset);
++      this.registerDomEvent(win, 'focus', this.gestureCapture.reset);
++    }
++    this.registerDomEvent(doc, 'visibilitychange', () => {
++      if (doc.hidden) this.gestureCapture.reset();
++    });
+   }
+ 
+   private registerAllWindows(): void {
