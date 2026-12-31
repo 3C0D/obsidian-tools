@@ -18,7 +18,7 @@ Base du patch recréé : `master` QPS **`d0a073d`** (`update`). Ce commit contie
 - `docs/TESTS.md`, `docs/GUIDE_AGENT_IA.md` et `docs/CONFIGURATION_PLUGIN_OBSIDIAN.md` décrivent ce nouvel ordre.
 - `tests/release-checks.test.ts` vérifie maintenant l’ordre des commandes et la présence des deux commandes dans l’aide.
 - `tests/vault-import.test.ts` utilise des junctions pour les alias de dossiers sous Windows et une junction de dossier pour le fixture de lien sous Windows, afin d’éviter les erreurs `EPERM` liées aux droits de création des liens symboliques.
-- `changes-windows.patch` contient uniquement ce correctif incrémental pour les clones qui ont déjà appliqué la version précédente de `changes.patch`.
+- Le nom du patch reste `changes.patch` ; il est remplacé par la version cumulée la plus récente.
 - Aucun formatage Prettier n’a été appliqué.
 
 ## Validation locale
