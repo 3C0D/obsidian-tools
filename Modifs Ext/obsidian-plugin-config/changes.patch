@@ -1,3 +1,64 @@
+diff --git a/README.md b/README.md
+index 72dc1cf..24bec44 100644
+--- a/README.md
++++ b/README.md
+@@ -28,8 +28,8 @@ obsidian-inject
+ # Prompts for confirmation before replacing each existing file
+ obsidian-inject ../my-plugin
+ 
+-# Inject without confirmation
+-# Auto-confirms all file replacements (no prompts)
++# Auto-confirm configuration files
++# README updates still require confirmation
+ obsidian-inject ../my-plugin --yes
+ 
+ # Verification only (dry-run)
+@@ -42,7 +42,7 @@ obsidian-inject --help
+ 
+ ## CLI Options
+ 
+-- `--yes`, `-y` - Skip confirmation prompts (auto-confirm)
++- `--yes`, `-y` - Auto-confirm configuration files; README updates still require confirmation
+ - `--dry-run` - Verification only (no changes)
+ 
+ ## What is injected
+@@ -55,6 +55,7 @@ obsidian-inject --help
+ - ✅ **Config files**: `.editorconfig`, `.prettierrc`, `.npmrc`,
+   `.env`, `.vscode/settings.json`, `.vscode/tasks.json`
+ - ✅ **GitHub Actions**: release workflow
++- 📄 **Existing README updates**: if `README.md` already has a `## Development` section, you are asked before replacing it; no README is created
+ - ✅ **Traceability**: `.injection-info.json` (version, date)
+ - 🎨 **SCSS support**: automatic detection in the injected `esbuild.config.ts`
+ 
+diff --git a/bin/obsidian-inject.js b/bin/obsidian-inject.js
+index eeda78a..a44520f 100644
+--- a/bin/obsidian-inject.js
++++ b/bin/obsidian-inject.js
+@@ -36,11 +36,11 @@ Injection system for autonomous Obsidian plugins
+ USAGE:
+   obsidian-inject                    # Inject in current directory (with confirmation)
+   obsidian-inject <path>             # Inject by path (with confirmation)
+-  obsidian-inject <path> --yes       # Inject without confirmation
++  obsidian-inject <path> --yes       # Auto-confirm config; README still asks
+   obsidian-inject --help, -h         # Show this help
+ 
+ OPTIONS:
+-  --yes, -y                          # Skip confirmation prompts (auto-confirm all)
++  --yes, -y                          # Auto-confirm config; README updates still ask
+   --dry-run                          # Verification only (no changes)
+ 
+ EXAMPLES:
+@@ -97,7 +97,9 @@ async function main() {
+ 
+   console.log(`🎯 Obsidian Plugin Config - Global Injection`);
+   console.log(`📁 Target: ${targetPath}`);
+-  console.log(`❓ Confirmation: ${noConfirm ? 'Disabled (auto-confirm)' : 'Enabled'}`);
++  console.log(
++    `❓ Confirmation: ${noConfirm ? 'Configuration auto-confirm; README still asks' : 'Enabled'}`
++  );
+   console.log(`📦 From: ${packageRoot}\n`);
+ 
+   try {
 diff --git a/scripts/acp.ts b/scripts/acp.ts
 index 5d22f2e..04f77cd 100644
 --- a/scripts/acp.ts
@@ -23,7 +84,7 @@ index 5d22f2e..04f77cd 100644
        gitExec(`git push origin ${currentBranch}`);
        console.log(`Commit and push successful to origin/${currentBranch}`);
 diff --git a/scripts/build-npm.ts b/scripts/build-npm.ts
-index 604c15d..a720612 100644
+index 604c15d..6603d78 100644
 --- a/scripts/build-npm.ts
 +++ b/scripts/build-npm.ts
 @@ -3,7 +3,7 @@
@@ -35,6 +96,29 @@ index 604c15d..a720612 100644
  
  /**
   * Generate bin/obsidian-inject.js from template
+@@ -61,11 +61,11 @@ Injection system for autonomous Obsidian plugins
+ USAGE:
+   obsidian-inject                    # Inject in current directory (with confirmation)
+   obsidian-inject <path>             # Inject by path (with confirmation)
+-  obsidian-inject <path> --yes       # Inject without confirmation
++  obsidian-inject <path> --yes       # Auto-confirm config; README still asks
+   obsidian-inject --help, -h         # Show this help
+ 
+ OPTIONS:
+-  --yes, -y                          # Skip confirmation prompts (auto-confirm all)
++  --yes, -y                          # Auto-confirm config; README updates still ask
+   --dry-run                          # Verification only (no changes)
+ 
+ EXAMPLES:
+@@ -122,7 +122,7 @@ async function main() {
+ 
+   console.log(\`🎯 Obsidian Plugin Config - Global Injection\`);
+   console.log(\`📁 Target: \${targetPath}\`);
+-  console.log(\`❓ Confirmation: \${noConfirm ? 'Disabled (auto-confirm)' : 'Enabled'}\`);
++  console.log(\`❓ Confirmation: \${noConfirm ? 'Configuration auto-confirm; README still asks' : 'Enabled'}\`);
+   console.log(\`📦 From: \${packageRoot}\\n\`);
+ 
+   try {
 @@ -290,6 +290,9 @@ async function buildAndPublishNpm(): Promise<void> {
      // Step 4: Commit and push
      console.log(`\n📤 Step 4/5: Committing and pushing changes...`);
@@ -45,6 +129,109 @@ index 604c15d..a720612 100644
        // Add all changes
        gitExec('git add -A');
  
+diff --git a/scripts/inject-core.ts b/scripts/inject-core.ts
+index b395dec..8903f04 100644
+--- a/scripts/inject-core.ts
++++ b/scripts/inject-core.ts
+@@ -188,7 +188,9 @@ export async function showInjectionPlan(
+   console.log(`   ✅ Required dependencies`);
+ 
+   if (autoConfirm) {
+-    console.log(`\n✅ Auto-confirming all file replacements...`);
++    console.log(
++      `\n✅ Auto-confirming configuration files... README updates still require confirmation.`
++    );
+     return true;
+   }
+ 
+@@ -316,6 +318,64 @@ function applyReleaseTestPreference(template: string, enabled: boolean): string
+     .replace(RELEASE_TEST_LINE_RE, '$1yarn test');
+ }
+ 
++const DEVELOPMENT_HEADING_RE = /^##[ \t]+(?:Development|Développement)[ \t]*\r?$/im;
++const DEVELOPMENT_SECTION_TEMPLATE = 'templates/development-section.md';
++
++/**
++ * Replace an existing Development section and everything after it.
++ * Returns null when the README has no Development heading.
++ */
++export function replaceDevelopmentSection(
++  readme: string,
++  section: string
++): string | null {
++  const heading = DEVELOPMENT_HEADING_RE.exec(readme);
++  if (!heading) return null;
++
++  const eol = readme.includes('\r\n') ? '\r\n' : '\n';
++  const normalizedSection = section.replace(/\r\n/g, '\n').trim();
++  const body = normalizedSection.replace(/\n/g, eol);
++  const prefix = readme.slice(0, heading.index);
++  const currentHeading = readme
++    .slice(heading.index, heading.index + heading[0].length)
++    .replace(/\r$/, '');
++  return `${prefix}${currentHeading}${eol}${eol}${body}${eol}`;
++}
++
++/**
++ * Propose updating an existing README Development section.
++ * Unlike other injected files, this always asks before writing, including with --yes.
++ */
++export async function promptReadmeDevelopmentUpdate(targetPath: string): Promise<void> {
++  const readmePath = path.join(targetPath, 'README.md');
++  if (!(await isValidPath(readmePath))) return;
++
++  const current = await readFile(readmePath, 'utf8');
++  const section = await copyFromLocal(DEVELOPMENT_SECTION_TEMPLATE);
++  const updated = replaceDevelopmentSection(current, section);
++  if (updated === null || updated === current) return;
++
++  console.log('\n📄 README.md has a Development section that can be updated.');
++  const rl = createReadlineInterface();
++  let shouldUpdate: boolean;
++  try {
++    shouldUpdate = await askConfirmation(
++      '   Replace the Development section and everything after it in README.md?',
++      rl
++    );
++  } finally {
++    rl.close();
++  }
++
++  if (!shouldUpdate) {
++    console.log('   ⏭️ Kept existing README.md');
++    return;
++  }
++
++  await writeFile(readmePath, updated, 'utf8');
++  console.log('   ✅ Updated README.md Development section');
++}
++
+ /**
+  * Build the full list of files to inject, with source and destination paths
+  */
+@@ -878,6 +938,7 @@ export async function performInjection(
+       targetPath,
+       autoConfirm
+     );
++    await promptReadmeDevelopmentUpdate(targetPath);
+     await cleanNpmArtifactsIfNeeded(targetPath);
+     await ensureTsxInstalled(targetPath);
+     await injectScripts(targetPath, approvedDests, enableReleaseTests);
+diff --git a/scripts/inject-path.ts b/scripts/inject-path.ts
+index aebb9a4..75d9444 100644
+--- a/scripts/inject-path.ts
++++ b/scripts/inject-path.ts
+@@ -38,7 +38,9 @@ async function main(): Promise<void> {
+       console.error(`❌ Usage: yarn inject-path <plugin-directory> [options]`);
+       console.error(`   Example: yarn inject-path ../my-obsidian-plugin`);
+       console.error(`   Options:`);
+-      console.error(`     --yes, -y           Auto-confirm injection`);
++      console.error(
++        `     --yes, -y           Auto-confirm configuration; README updates still ask`
++      );
+       console.error(`     --dry-run           Check only (no injection)`);
+       console.error(`   Shortcuts:`);
+       console.error(`     yarn check-plugin ../plugin    # Verification only`);
 diff --git a/scripts/update-version-config.ts b/scripts/update-version-config.ts
 index 400574e..386f353 100644
 --- a/scripts/update-version-config.ts
@@ -72,3 +259,19 @@ index 400574e..386f353 100644
        gitExec('git push');
        console.log(`Version successfully updated to ${targetVersion} and pushed.`);
      } catch (pushError) {
+diff --git a/templates/development-section.md b/templates/development-section.md
+new file mode 100644
+index 0000000..9620fbf
+--- /dev/null
++++ b/templates/development-section.md
+@@ -0,0 +1,10 @@
++### Tests
++
++- `yarn test` runs all test files in `tests/`.
++- `yarn tsx --test tests/<file>.test.ts` runs one test file; replace `<file>` with the desired file name.
++
++### Release
++
++`yarn release` prepares and pushes the version tag. The GitHub release workflow installs dependencies with the lockfile and runs `yarn build` (TypeScript check and production bundle). It runs `yarn test` only when the corresponding line is uncommented.
++
++If `.github/workflows/release.yml` contains `# yarn test`, remove `#` to run the tests before the build and publication. You can also choose this option during injection.

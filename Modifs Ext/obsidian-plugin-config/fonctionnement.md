@@ -13,8 +13,9 @@ Mémo court et structuré pour ne pas avoir à relire tout le dépôt `3C0D/obsi
    │      ├── Compare les modèles (templates/) avec le plugin cible
    │      ├── Demande confirmation fichier par fichier (sauf avec --yes / -y)
    │      ├── Copie scripts/, tsconfig, eslint, prettier, .gitattributes, .vscode, .github
-   │      ├── Crée .env depuis templates/env.template (ou garde tes valeurs existantes)
-   │      ├── Met à jour package.json (scripts + dépendances) et lance yarn install
+│      ├── Crée .env depuis templates/env.template (ou garde tes valeurs existantes)
+│      ├── Propose de remplacer la section Development d’un README existant (confirmation toujours demandée)
+│      ├── Met à jour package.json (scripts + dépendances) et lance yarn install
    │      └── Écrit .injection-info.json (version + date d'injection)
    │
    ├── 2. Développement dans le plugin cible
@@ -37,7 +38,7 @@ Mémo court et structuré pour ne pas avoir à relire tout le dépôt `3C0D/obsi
 - **Lors de `obsidian-inject`** : `templates/env.template` est copié vers `.env` s’il n’existe pas. S’il existe déjà, **seules les clés manquantes sont ajoutées** à la fin (avec leur ligne de commentaire), sans toucher aux valeurs ni aux clés perso existantes.
 - **Lors de `yarn dev` / `yarn real`** : `ensureEnvFile()` crée `.env` s’il manque, puis demande uniquement le chemin nécessaire (`TEST_VAULT` ou `REAL_VAULT`).
 - **Lors de `yarn install`** : `.env` n’est pas créé (normal).
-- **Documentation** : aucun `README.md` n’est injecté ni complété automatiquement dans les plugins cibles.
+- **Documentation** : aucun `README.md` n’est créé dans les plugins cibles. Si un README existant contient `## Development` ou `## Développement`, l’injection propose de remplacer ce titre et tout ce qui suit par `templates/development-section.md`, en conservant le texte précédent. La confirmation est demandée en mode interactif comme avec `--yes` ; en cas de refus, le README est conservé. Le contenu documente les tests globaux/individuels et l’activation de `yarn test` dans la release.
 
 ---
 
@@ -45,7 +46,7 @@ Mémo court et structuré pour ne pas avoir à relire tout le dépôt `3C0D/obsi
 
 ### Changements appliqués sur `obsidian-plugin-config`
 
-Le patch `Modifs Ext/obsidian-plugin-config/changes.patch` a été appliqué, puis retiré.
+Le patch `Modifs Ext/obsidian-plugin-config/changes.patch` regroupe les correctifs à appliquer, dont la mise à jour conditionnelle du README des plugins cibles.
 La liste prête à être reprise dans les notes de release se trouve dans
 [`changements-appliques.md`](changements-appliques.md).
 
@@ -73,6 +74,7 @@ La liste prête à être reprise dans les notes de release se trouve dans
   - `"tests/**"` dans `ignores` de `templates/eslint.config.mts` ;
   - `templates/.github/workflows/release.yml` inclut `# yarn test` commenté par défaut ; à la première création (ou si une ancienne version n’a pas encore `yarn test`), `inject-core.ts` demande s’il faut l’activer (`--yes` l’active automatiquement) ; lors des réinjections, la présence ou non du `#` est ignorée dans la comparaison (pas de fausse alerte), et en cas d’autre mise à jour de `release.yml`, ton choix actuel est conservé ;
   - `templates/tests/README.md` (mémo de 4 lignes) créé uniquement si le dossier `tests/` n’existe pas encore (avec confirmation en mode normal, automatique en `--yes` ; jamais touché ensuite).
+- **README des plugins cibles (`scripts/inject-core.ts`, `templates/development-section.md`)** : remplacement proposé uniquement si `README.md` existe déjà et contient une section `## Development` ou `## Développement` ; le texte avant le titre est conservé et tout le bloc à partir de ce titre est remplacé. La confirmation est toujours demandée, y compris avec `--yes` ; aucun README ou titre Development n’est créé.
 - **Synchro Git avant commit/tag (`scripts/utils.ts`, `templates/scripts/utils.ts`, `update-version.ts`, `acp.ts`, `release.ts`)** :
   - `ensureGitSync()` utilise désormais `git pull --ff-only` (pas de conflit de merge bloquant si divergence) ;
   - `ensureGitSync()` est appelé **au début** de `update-version.ts`, `acp.ts` et `release.ts` (avant lecture de `package.json`, modification, commit ou tag), puis les appels tardifs après commit/tag ont été retirés.

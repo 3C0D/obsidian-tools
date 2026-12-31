@@ -12,9 +12,10 @@ Une fois le patch appliqué, on supprime `changes.patch` et on conserve ou crée
 
 Contenu actuel :
 - `obsidian-plugin-config/` — pour **`3C0D/obsidian-plugin-config`** :
-  - `changements-appliques.md` — correctifs déjà appliqués, à reprendre dans les notes de release ; le patch correspondant a été retiré.
-  - `fonctionnement.md` — schéma, flux `.env` et points restants à décider.
-  - `idees.md` — évolutions futures à étudier plus tard (ex. section `Development` dans `README.md`).
+  - `changes.patch` — correctifs Git et mise à jour conditionnelle de la section `Development` des README existants des plugins cibles, avec confirmation même en mode `--yes`.
+  - `changements-appliques.md` — notes de release, dont les commandes de tests et l’activation de `yarn test` dans la release.
+  - `fonctionnement.md` — schéma, flux `.env`, comportement des README et points restants à décider.
+  - `idees.md` — évolutions futures à étudier plus tard.
 - `vault-name/changes.patch` — correctif `prettier:fix` pour **`3C0D/Obsidian-Vault-Name-in-Status-Bar`** (déjà poussé en `104aca2`).
 - `qps/` — pour **`3C0D/obsidian-quick-plugin-switcher`** :
   - `changes.patch` — nouveau patch à appliquer sur le `master` QPS **`6982f58`** : tests regroupés dans `tests/`, commande unique `yarn test`, README de développement documenté, CI et release alignées. Les neuf correctifs déjà présents dans `6982f58` ne sont pas réappliqués.

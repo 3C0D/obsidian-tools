@@ -28,6 +28,14 @@ Ce document peut servir de base aux notes de release.
 - Le workflow de release installe les dépendances avec le fichier de verrouillage, sans le modifier.
 - L’option `artifactErrorsFailBuild` reste désactivée, avec un commentaire expliquant de la réactiver uniquement lorsque le plugin livrera `styles.css`.
 
+## Mise à jour du README des plugins cibles
+
+- Aucun `README.md` n’est créé et aucune section Development n’est ajoutée à un README sans cette section.
+- Si le README existant contient `## Development` (ou `## Développement`), l’injection propose de remplacer ce titre et tout ce qui suit par le contenu de `templates/development-section.md`. Le texte situé avant le titre est conservé.
+- La proposition est faite en mode interactif comme avec `--yes`. En cas de refus, le README reste inchangé ; en `--dry-run`, aucune modification n’est faite. Les messages `--yes` précisent cette exception.
+- La section éditée documente `yarn test` pour tous les tests, `yarn tsx --test tests/<file>.test.ts` pour un test unique, et le fonctionnement du workflow de release.
+- Elle précise aussi que `yarn build` vérifie TypeScript et produit le bundle, et que `# yarn test` dans `.github/workflows/release.yml` doit être décommenté pour exécuter les tests avant la publication.
+
 ## Scripts, build et qualité
 
 - L’injection sans confirmation utilise désormais les options `--yes` ou `-y`, à la place des anciennes options `--no` et `-n`.
@@ -42,3 +50,9 @@ Ce document peut servir de base aux notes de release.
 - Les fichiers JSON générés par les scripts se terminent par un saut de ligne.
 - Le nettoyage des anciens fichiers de lint n’a lieu que si la nouvelle configuration ESLint est acceptée.
 - La copie des fichiers de configuration réutilise une liste commune, ce qui évite les doublons entre les scripts.
+
+## Validation de la mise à jour du README
+
+- `npx tsc --noEmit` et `yarn lint` sont réussis ; ESLint conserve un avertissement préexistant dans `templates/scripts/typingsPlugin.ts`.
+- Les tests du remplacement couvrent l’absence de section, la conservation du préfixe, la suppression du bloc après Development, CRLF et l’idempotence.
+- Les parcours réels interactif et `--yes` ont été testés avec une installation factice : refus (`n`) = README inchangé, acceptation (`y` en `--yes`) = section remplacée.
