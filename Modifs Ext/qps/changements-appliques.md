@@ -15,7 +15,7 @@ Base du patch : `master` QPS `6982f58` (`update`). Ce commit contient le merge d
 - `package.json` ne contient plus les commandes `test:*` : une seule commande `test` exécute `tsx --test "tests/**/*.test.ts"`.
 - `tests/release-checks.test.ts` conserve les contrôles de versions, de CI et de release et vérifie aussi que les tests sont bien dans `tests/`.
 - La CI utilise une étape `yarn test`. `release.yml` et `scripts/release.ts` utilisent la même commande, en conservant `check:versions`, lint et build avant la publication.
-- `docs/TESTS.md`, `tests/README.md` et les guides courants expliquent `yarn test` pour tout lancer et, par exemple, `yarn tsx --test tests/platform.test.ts` pour un seul test.
+- Le README principal QPS, `docs/TESTS.md`, `tests/README.md` et les guides courants expliquent `yarn test` pour tout lancer et, par exemple, `yarn tsx --test tests/platform.test.ts` pour un seul test.
 - Les contrôles réseau `check:plugin-ids` et de versions `check:versions` restent séparés.
 
 ## Validation locale
