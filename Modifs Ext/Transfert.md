@@ -18,7 +18,7 @@ Contenu actuel :
   - `idees.md` — évolutions futures à étudier plus tard.
 - `vault-name/changes.patch` — correctif `prettier:fix` pour **`3C0D/Obsidian-Vault-Name-in-Status-Bar`** (déjà poussé en `104aca2`).
 - `qps/` — pour **`3C0D/obsidian-quick-plugin-switcher`** :
-  - `changes.patch` — patch recréé contre le `master` QPS **`d0a073d`** : documentation de `check:versions`, aide avec `yarn test` et `yarn check:versions`, alias regroupés, ordre **versions → lint → tests → build** dans la CI, la release et le script local, documentation et tests associés. La section Tests du README est déjà présente dans cette base.
+  - `changes.patch` — patch recréé contre le `master` QPS **`d0a073d`** : documentation de `check:versions`, aide avec `yarn test` et `yarn check:versions`, alias regroupés, ordre **versions → lint → tests → build** dans la CI, la release et le script local, documentation, tests de release et compatibilité Windows des liens dans `tests/vault-import.test.ts`. La section Tests du README est déjà présente dans cette base.
   - `changements-appliques.md` — notes de release : base `d0a073d`, PR #44, nouveaux changements de tests, commandes, ordre des contrôles et résultats de validation.
   - `Quick Plugin Switcher.md` — corrections techniques (Electron / `@electron/remote`, détection `obsidian.json`).
   - `Transfert Config vers QPS.md` — améliorations fonctionnelles reprises d’`obsidian-tools` (sélection `code`/`data.json`, alertes plugins dev, fusion JSON).

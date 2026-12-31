@@ -17,12 +17,13 @@ Base du patch recréé : `master` QPS **`d0a073d`** (`update`). Ce commit contie
 - La CI, `release.yml` et `scripts/release.ts` exécutent les contrôles dans le même ordre : **versions → lint → tests → build**.
 - `docs/TESTS.md`, `docs/GUIDE_AGENT_IA.md` et `docs/CONFIGURATION_PLUGIN_OBSIDIAN.md` décrivent ce nouvel ordre.
 - `tests/release-checks.test.ts` vérifie maintenant l’ordre des commandes et la présence des deux commandes dans l’aide.
+- `tests/vault-import.test.ts` utilise des junctions pour les alias de dossiers sous Windows et une junction de dossier pour le fixture de lien sous Windows, afin d’éviter les erreurs `EPERM` liées aux droits de création des liens symboliques.
 - Aucun formatage Prettier n’a été appliqué.
 
 ## Validation locale
 
 - Patch appliqué avec index sur un clone propre de `d0a073d`, contrôle inverse réussi et diff comparé octet par octet au diff source.
-- `yarn test` : 18 fichiers de tests réussis, dont `mobile-load` et les nouvelles assertions de release.
+- `yarn test` : 18 fichiers de tests réussis après la correction des liens Windows, dont `mobile-load`, `vault-import` et les nouvelles assertions de release. La correction Windows est validée localement sous Linux et reste à confirmer sur le poste Windows.
 - `yarn check:versions`, `yarn lint` et `yarn build` : réussis avec les dépendances du lockfile (`obsidian 1.12.3`).
 - `yarn run help` affiche les nouvelles commandes et leurs objectifs.
 - L’erreur `TS2612` obtenue avec l’ancien `node_modules` partagé venait de `obsidian 1.16.0`, absent du lockfile ; elle n’est pas causée par ce patch.
