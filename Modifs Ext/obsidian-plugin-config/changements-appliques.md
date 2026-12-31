@@ -28,13 +28,15 @@ Ce document peut servir de base aux notes de release.
 - Le workflow de release installe les dépendances avec le fichier de verrouillage, sans le modifier.
 - L’option `artifactErrorsFailBuild` reste désactivée, avec un commentaire expliquant de la réactiver uniquement lorsque le plugin livrera `styles.css`.
 
-## Mise à jour du README des plugins cibles
+## Gestion du README des plugins cibles
 
-- Aucun `README.md` n’est créé et aucune section Development n’est ajoutée à un README sans cette section.
-- Si le README existant contient `## Development` (ou `## Développement`), l’injection propose de remplacer ce titre et tout ce qui suit par le contenu de `templates/development-section.md`. Le texte situé avant le titre est conservé.
-- La proposition est faite en mode interactif comme avec `--yes`. En cas de refus, le README reste inchangé ; en `--dry-run`, aucune modification n’est faite. Les messages `--yes` précisent cette exception.
-- La section éditée documente `yarn test` pour tous les tests, `yarn tsx --test tests/<file>.test.ts` pour un test unique, et le fonctionnement du workflow de release.
-- Elle précise aussi que `yarn build` vérifie TypeScript et produit le bundle, et que `# yarn test` dans `.github/workflows/release.yml` doit être décommenté pour exécuter les tests avant la publication.
+- Le template complet est `templates/README.development.md`, avec deux lignes vides initiales puis la section `## Development`. Son contenu est la source de vérité pour la création et la mise à jour.
+- Si `README.md` est absent, l’injection propose de le créer à partir de ce template, avec deux lignes vides et la section Development.
+- Si le README existant est le sample original `# Obsidian Sample Plugin`, l’injection propose de le renommer en `README.obsidian-sample.md` (avec `-2`, `-3`, etc. si nécessaire) puis de créer un nouveau README à partir du template. Le contenu original est ainsi préservé.
+- Si un README existant contient `## Development` ou `## Développement`, l’injection propose de remplacer ce titre et tout ce qui suit par le corps du template, en conservant le texte situé avant le titre.
+- Les autres README existants, sans section Development et hors sample Obsidian, restent intacts.
+- Toutes ces opérations sont proposées en mode interactif comme avec `--yes`. En cas de refus, aucun fichier README n’est modifié ; en `--dry-run`, aucune modification n’est faite.
+- Le template documente `yarn test` pour tous les tests, `yarn tsx --test tests/<file>.test.ts` pour un test unique, et le workflow de release. Il précise que `yarn build` vérifie TypeScript et produit le bundle, et que `# yarn test` dans `.github/workflows/release.yml` doit être décommenté pour exécuter les tests avant la publication.
 
 ## Scripts, build et qualité
 
@@ -54,5 +56,6 @@ Ce document peut servir de base aux notes de release.
 ## Validation de la mise à jour du README
 
 - `npx tsc --noEmit` et `yarn lint` sont réussis ; ESLint conserve un avertissement préexistant dans `templates/scripts/typingsPlugin.ts`.
-- Les tests du remplacement couvrent l’absence de section, la conservation du préfixe, la suppression du bloc après Development, CRLF et l’idempotence.
-- Les parcours réels interactif et `--yes` ont été testés avec une installation factice : refus (`n`) = README inchangé, acceptation (`y` en `--yes`) = section remplacée.
+- Les tests du template et du remplacement couvrent les deux lignes vides initiales, l’absence de section, la conservation du préfixe, la suppression du bloc après Development, CRLF, l’idempotence et la détection du sample Obsidian.
+- Les opérations de création, de sauvegarde du sample, de collision de nom de backup et de README personnalisé sans Development ont été testées.
+- Les parcours réels interactif et `--yes` ont été testés avec une installation factice : création, sauvegarde du sample et remplacement de Development après confirmation ; le refus (`n`) laisse les fichiers README inchangés.

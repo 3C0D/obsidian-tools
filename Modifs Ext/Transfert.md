@@ -12,7 +12,7 @@ Une fois le patch appliqué, on supprime `changes.patch` et on conserve ou crée
 
 Contenu actuel :
 - `obsidian-plugin-config/` — pour **`3C0D/obsidian-plugin-config`** :
-  - `changes.patch` — correctifs Git et mise à jour conditionnelle de la section `Development` des README existants des plugins cibles, avec confirmation même en mode `--yes`.
+  - `changes.patch` — correctifs Git et gestion du README des plugins cibles avec `templates/README.development.md` : création si absent, sauvegarde du sample Obsidian, mise à jour de Development existante, avec confirmation même en mode `--yes`.
   - `changements-appliques.md` — notes de release, dont les commandes de tests et l’activation de `yarn test` dans la release.
   - `fonctionnement.md` — schéma, flux `.env`, comportement des README et points restants à décider.
   - `idees.md` — évolutions futures à étudier plus tard.

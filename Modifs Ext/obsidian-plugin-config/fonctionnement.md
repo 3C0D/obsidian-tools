@@ -14,7 +14,7 @@ Mémo court et structuré pour ne pas avoir à relire tout le dépôt `3C0D/obsi
    │      ├── Demande confirmation fichier par fichier (sauf avec --yes / -y)
    │      ├── Copie scripts/, tsconfig, eslint, prettier, .gitattributes, .vscode, .github
 │      ├── Crée .env depuis templates/env.template (ou garde tes valeurs existantes)
-│      ├── Propose de remplacer la section Development d’un README existant (confirmation toujours demandée)
+│      ├── Gère le README avec templates/README.development.md : création, sauvegarde du sample ou mise à jour Development (confirmation toujours demandée)
 │      ├── Met à jour package.json (scripts + dépendances) et lance yarn install
    │      └── Écrit .injection-info.json (version + date d'injection)
    │
@@ -38,7 +38,7 @@ Mémo court et structuré pour ne pas avoir à relire tout le dépôt `3C0D/obsi
 - **Lors de `obsidian-inject`** : `templates/env.template` est copié vers `.env` s’il n’existe pas. S’il existe déjà, **seules les clés manquantes sont ajoutées** à la fin (avec leur ligne de commentaire), sans toucher aux valeurs ni aux clés perso existantes.
 - **Lors de `yarn dev` / `yarn real`** : `ensureEnvFile()` crée `.env` s’il manque, puis demande uniquement le chemin nécessaire (`TEST_VAULT` ou `REAL_VAULT`).
 - **Lors de `yarn install`** : `.env` n’est pas créé (normal).
-- **Documentation** : aucun `README.md` n’est créé dans les plugins cibles. Si un README existant contient `## Development` ou `## Développement`, l’injection propose de remplacer ce titre et tout ce qui suit par `templates/development-section.md`, en conservant le texte précédent. La confirmation est demandée en mode interactif comme avec `--yes` ; en cas de refus, le README est conservé. Le contenu documente les tests globaux/individuels et l’activation de `yarn test` dans la release.
+- **Documentation** : `templates/README.development.md` est le template complet du README, avec deux lignes vides initiales et la section Development. Sans README, l’injection propose de le créer. Si le README est le sample `# Obsidian Sample Plugin`, l’injection propose de le sauvegarder en `README.obsidian-sample.md` puis de créer un nouveau README. Si une section `## Development` ou `## Développement` existe, son bloc et tout ce qui suit sont remplacés en conservant le préfixe. Les autres README existants restent intacts. Toutes ces opérations demandent confirmation en mode interactif comme avec `--yes` ; le template documente les tests globaux/individuels et l’activation de `yarn test` dans la release.
 
 ---
 
@@ -46,7 +46,7 @@ Mémo court et structuré pour ne pas avoir à relire tout le dépôt `3C0D/obsi
 
 ### Changements appliqués sur `obsidian-plugin-config`
 
-Le patch `Modifs Ext/obsidian-plugin-config/changes.patch` regroupe les correctifs à appliquer, dont la mise à jour conditionnelle du README des plugins cibles.
+Le patch `Modifs Ext/obsidian-plugin-config/changes.patch` regroupe les correctifs à appliquer, dont la gestion du README des plugins cibles à partir du template complet.
 La liste prête à être reprise dans les notes de release se trouve dans
 [`changements-appliques.md`](changements-appliques.md).
 
@@ -74,7 +74,7 @@ La liste prête à être reprise dans les notes de release se trouve dans
   - `"tests/**"` dans `ignores` de `templates/eslint.config.mts` ;
   - `templates/.github/workflows/release.yml` inclut `# yarn test` commenté par défaut ; à la première création (ou si une ancienne version n’a pas encore `yarn test`), `inject-core.ts` demande s’il faut l’activer (`--yes` l’active automatiquement) ; lors des réinjections, la présence ou non du `#` est ignorée dans la comparaison (pas de fausse alerte), et en cas d’autre mise à jour de `release.yml`, ton choix actuel est conservé ;
   - `templates/tests/README.md` (mémo de 4 lignes) créé uniquement si le dossier `tests/` n’existe pas encore (avec confirmation en mode normal, automatique en `--yes` ; jamais touché ensuite).
-- **README des plugins cibles (`scripts/inject-core.ts`, `templates/development-section.md`)** : remplacement proposé uniquement si `README.md` existe déjà et contient une section `## Development` ou `## Développement` ; le texte avant le titre est conservé et tout le bloc à partir de ce titre est remplacé. La confirmation est toujours demandée, y compris avec `--yes` ; aucun README ou titre Development n’est créé.
+- **README des plugins cibles (`scripts/inject-core.ts`, `templates/README.development.md`)** : création proposée si `README.md` est absent ; sauvegarde en `README.obsidian-sample.md` puis recréation si le README est le sample `# Obsidian Sample Plugin` ; remplacement du bloc Development et de tout ce qui suit si une section `## Development` ou `## Développement` existe, en conservant le préfixe. Les autres README restent intacts. La confirmation est toujours demandée, y compris avec `--yes`.
 - **Synchro Git avant commit/tag (`scripts/utils.ts`, `templates/scripts/utils.ts`, `update-version.ts`, `acp.ts`, `release.ts`)** :
   - `ensureGitSync()` utilise désormais `git pull --ff-only` (pas de conflit de merge bloquant si divergence) ;
   - `ensureGitSync()` est appelé **au début** de `update-version.ts`, `acp.ts` et `release.ts` (avant lecture de `package.json`, modification, commit ou tag), puis les appels tardifs après commit/tag ont été retirés.

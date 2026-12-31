@@ -1,5 +1,5 @@
 diff --git a/README.md b/README.md
-index 72dc1cf..24bec44 100644
+index 72dc1cf..e3de365 100644
 --- a/README.md
 +++ b/README.md
 @@ -28,8 +28,8 @@ obsidian-inject
@@ -9,7 +9,7 @@ index 72dc1cf..24bec44 100644
 -# Inject without confirmation
 -# Auto-confirms all file replacements (no prompts)
 +# Auto-confirm configuration files
-+# README updates still require confirmation
++# README changes still require confirmation
  obsidian-inject ../my-plugin --yes
  
  # Verification only (dry-run)
@@ -18,7 +18,7 @@ index 72dc1cf..24bec44 100644
  ## CLI Options
  
 -- `--yes`, `-y` - Skip confirmation prompts (auto-confirm)
-+- `--yes`, `-y` - Auto-confirm configuration files; README updates still require confirmation
++- `--yes`, `-y` - Auto-confirm configuration files; README changes still require confirmation
  - `--dry-run` - Verification only (no changes)
  
  ## What is injected
@@ -26,12 +26,12 @@ index 72dc1cf..24bec44 100644
  - ✅ **Config files**: `.editorconfig`, `.prettierrc`, `.npmrc`,
    `.env`, `.vscode/settings.json`, `.vscode/tasks.json`
  - ✅ **GitHub Actions**: release workflow
-+- 📄 **Existing README updates**: if `README.md` already has a `## Development` section, you are asked before replacing it; no README is created
++- 📄 **README changes**: create a README from `templates/README.development.md` when missing, back up the original Obsidian sample before recreating it, or update an existing Development section. Every README change requires confirmation, including with `--yes`
  - ✅ **Traceability**: `.injection-info.json` (version, date)
  - 🎨 **SCSS support**: automatic detection in the injected `esbuild.config.ts`
  
 diff --git a/bin/obsidian-inject.js b/bin/obsidian-inject.js
-index eeda78a..a44520f 100644
+index eeda78a..a9c713d 100644
 --- a/bin/obsidian-inject.js
 +++ b/bin/obsidian-inject.js
 @@ -36,11 +36,11 @@ Injection system for autonomous Obsidian plugins
@@ -39,12 +39,12 @@ index eeda78a..a44520f 100644
    obsidian-inject                    # Inject in current directory (with confirmation)
    obsidian-inject <path>             # Inject by path (with confirmation)
 -  obsidian-inject <path> --yes       # Inject without confirmation
-+  obsidian-inject <path> --yes       # Auto-confirm config; README still asks
++  obsidian-inject <path> --yes       # Auto-confirm config; README changes still ask
    obsidian-inject --help, -h         # Show this help
  
  OPTIONS:
 -  --yes, -y                          # Skip confirmation prompts (auto-confirm all)
-+  --yes, -y                          # Auto-confirm config; README updates still ask
++  --yes, -y                          # Auto-confirm config; README changes still ask
    --dry-run                          # Verification only (no changes)
  
  EXAMPLES:
@@ -54,7 +54,7 @@ index eeda78a..a44520f 100644
    console.log(`📁 Target: ${targetPath}`);
 -  console.log(`❓ Confirmation: ${noConfirm ? 'Disabled (auto-confirm)' : 'Enabled'}`);
 +  console.log(
-+    `❓ Confirmation: ${noConfirm ? 'Configuration auto-confirm; README still asks' : 'Enabled'}`
++    `❓ Confirmation: ${noConfirm ? 'Configuration auto-confirm; README changes still ask' : 'Enabled'}`
 +  );
    console.log(`📦 From: ${packageRoot}\n`);
  
@@ -84,7 +84,7 @@ index 5d22f2e..04f77cd 100644
        gitExec(`git push origin ${currentBranch}`);
        console.log(`Commit and push successful to origin/${currentBranch}`);
 diff --git a/scripts/build-npm.ts b/scripts/build-npm.ts
-index 604c15d..6603d78 100644
+index 604c15d..75a44c1 100644
 --- a/scripts/build-npm.ts
 +++ b/scripts/build-npm.ts
 @@ -3,7 +3,7 @@
@@ -101,12 +101,12 @@ index 604c15d..6603d78 100644
    obsidian-inject                    # Inject in current directory (with confirmation)
    obsidian-inject <path>             # Inject by path (with confirmation)
 -  obsidian-inject <path> --yes       # Inject without confirmation
-+  obsidian-inject <path> --yes       # Auto-confirm config; README still asks
++  obsidian-inject <path> --yes       # Auto-confirm config; README changes still ask
    obsidian-inject --help, -h         # Show this help
  
  OPTIONS:
 -  --yes, -y                          # Skip confirmation prompts (auto-confirm all)
-+  --yes, -y                          # Auto-confirm config; README updates still ask
++  --yes, -y                          # Auto-confirm config; README changes still ask
    --dry-run                          # Verification only (no changes)
  
  EXAMPLES:
@@ -115,7 +115,7 @@ index 604c15d..6603d78 100644
    console.log(\`🎯 Obsidian Plugin Config - Global Injection\`);
    console.log(\`📁 Target: \${targetPath}\`);
 -  console.log(\`❓ Confirmation: \${noConfirm ? 'Disabled (auto-confirm)' : 'Enabled'}\`);
-+  console.log(\`❓ Confirmation: \${noConfirm ? 'Configuration auto-confirm; README still asks' : 'Enabled'}\`);
++  console.log(\`❓ Confirmation: \${noConfirm ? 'Configuration auto-confirm; README changes still ask' : 'Enabled'}\`);
    console.log(\`📦 From: \${packageRoot}\\n\`);
  
    try {
@@ -130,7 +130,7 @@ index 604c15d..6603d78 100644
        gitExec('git add -A');
  
 diff --git a/scripts/inject-core.ts b/scripts/inject-core.ts
-index b395dec..8903f04 100644
+index b395dec..5777755 100644
 --- a/scripts/inject-core.ts
 +++ b/scripts/inject-core.ts
 @@ -188,7 +188,9 @@ export async function showInjectionPlan(
@@ -139,17 +139,45 @@ index b395dec..8903f04 100644
    if (autoConfirm) {
 -    console.log(`\n✅ Auto-confirming all file replacements...`);
 +    console.log(
-+      `\n✅ Auto-confirming configuration files... README updates still require confirmation.`
++      `\n✅ Auto-confirming configuration files... README changes still require confirmation.`
 +    );
      return true;
    }
  
-@@ -316,6 +318,64 @@ function applyReleaseTestPreference(template: string, enabled: boolean): string
+@@ -316,6 +318,145 @@ function applyReleaseTestPreference(template: string, enabled: boolean): string
      .replace(RELEASE_TEST_LINE_RE, '$1yarn test');
  }
  
 +const DEVELOPMENT_HEADING_RE = /^##[ \t]+(?:Development|Développement)[ \t]*\r?$/im;
-+const DEVELOPMENT_SECTION_TEMPLATE = 'templates/development-section.md';
++const OBSIDIAN_SAMPLE_HEADING_RE = /^#[ \t]+Obsidian Sample Plugin[ \t]*\r?$/im;
++const README_TEMPLATE = 'templates/README.development.md';
++
++type ReadmeOperation =
++  | { kind: 'create'; content: string }
++  | { kind: 'backup-and-create'; content: string; backupPath: string }
++  | { kind: 'update'; content: string };
++
++/**
++ * Return whether the README is the original Obsidian sample document.
++ */
++export function isObsidianSampleReadme(readme: string): boolean {
++  return OBSIDIAN_SAMPLE_HEADING_RE.test(readme);
++}
++
++/**
++ * Extract the editable body from the complete README template.
++ */
++function getTemplateBody(template: string): string {
++  const normalizedTemplate = template.replace(/\r\n/g, '\n');
++  const heading = DEVELOPMENT_HEADING_RE.exec(normalizedTemplate);
++  if (!heading) {
++    throw new Error('The README template must contain a ## Development heading');
++  }
++  return normalizedTemplate
++    .slice(heading.index + heading[0].length)
++    .replace(/^\n+/, '')
++    .trim();
++}
 +
 +/**
 + * Replace an existing Development section and everything after it.
@@ -157,14 +185,13 @@ index b395dec..8903f04 100644
 + */
 +export function replaceDevelopmentSection(
 +  readme: string,
-+  section: string
++  template: string
 +): string | null {
 +  const heading = DEVELOPMENT_HEADING_RE.exec(readme);
 +  if (!heading) return null;
 +
 +  const eol = readme.includes('\r\n') ? '\r\n' : '\n';
-+  const normalizedSection = section.replace(/\r\n/g, '\n').trim();
-+  const body = normalizedSection.replace(/\n/g, eol);
++  const body = getTemplateBody(template).replace(/\n/g, eol);
 +  const prefix = readme.slice(0, heading.index);
 +  const currentHeading = readme
 +    .slice(heading.index, heading.index + heading[0].length)
@@ -173,52 +200,106 @@ index b395dec..8903f04 100644
 +}
 +
 +/**
-+ * Propose updating an existing README Development section.
++ * Find a backup name without overwriting an existing file.
++ */
++async function getAvailableBackupPath(readmePath: string): Promise<string> {
++  const directory = path.dirname(readmePath);
++  for (let index = 1; ; index += 1) {
++    const suffix = index === 1 ? '' : `-${index}`;
++    const candidate = path.join(directory, `README.obsidian-sample${suffix}.md`);
++    if (!(await isValidPath(candidate))) return candidate;
++  }
++}
++
++/**
++ * Propose creating or updating a README from the complete template.
 + * Unlike other injected files, this always asks before writing, including with --yes.
 + */
-+export async function promptReadmeDevelopmentUpdate(targetPath: string): Promise<void> {
++export async function promptReadmeUpdate(targetPath: string): Promise<void> {
 +  const readmePath = path.join(targetPath, 'README.md');
-+  if (!(await isValidPath(readmePath))) return;
++  const template = await copyFromLocal(README_TEMPLATE);
++  let operation: ReadmeOperation | null = null;
 +
-+  const current = await readFile(readmePath, 'utf8');
-+  const section = await copyFromLocal(DEVELOPMENT_SECTION_TEMPLATE);
-+  const updated = replaceDevelopmentSection(current, section);
-+  if (updated === null || updated === current) return;
++  if (!(await isValidPath(readmePath))) {
++    operation = { kind: 'create', content: template };
++  } else {
++    const current = await readFile(readmePath, 'utf8');
++    if (isObsidianSampleReadme(current)) {
++      operation = {
++        kind: 'backup-and-create',
++        content: template,
++        backupPath: await getAvailableBackupPath(readmePath)
++      };
++    } else {
++      const updated = replaceDevelopmentSection(current, template);
++      if (updated !== null && updated !== current) {
++        operation = { kind: 'update', content: updated };
++      }
++    }
++  }
 +
-+  console.log('\n📄 README.md has a Development section that can be updated.');
++  if (!operation) return;
++
++  const question =
++    operation.kind === 'create'
++      ? '   Create README.md from the Development template?'
++      : operation.kind === 'backup-and-create'
++        ? `   README.md is the original Obsidian sample. Rename it to ${path.basename(operation.backupPath)} and create a new README.md?`
++        : '   Replace the Development section and everything after it in README.md?';
++
++  console.log('\n📄 README.md change available.');
 +  const rl = createReadlineInterface();
 +  let shouldUpdate: boolean;
 +  try {
-+    shouldUpdate = await askConfirmation(
-+      '   Replace the Development section and everything after it in README.md?',
-+      rl
-+    );
++    shouldUpdate = await askConfirmation(question, rl);
 +  } finally {
 +    rl.close();
 +  }
 +
 +  if (!shouldUpdate) {
-+    console.log('   ⏭️ Kept existing README.md');
++    console.log(
++      operation.kind === 'create'
++        ? '   ⏭️ Skipped README.md creation'
++        : '   ⏭️ Kept existing README.md'
++    );
 +    return;
 +  }
 +
-+  await writeFile(readmePath, updated, 'utf8');
-+  console.log('   ✅ Updated README.md Development section');
++  if (operation.kind === 'backup-and-create') {
++    await rename(readmePath, operation.backupPath);
++    try {
++      await writeFile(readmePath, operation.content, 'utf8');
++    } catch (error) {
++      await rename(operation.backupPath, readmePath);
++      throw error;
++    }
++    console.log(
++      `   ✅ Saved original as ${path.basename(operation.backupPath)} and created README.md`
++    );
++    return;
++  }
++
++  await writeFile(readmePath, operation.content, 'utf8');
++  console.log(
++    operation.kind === 'create'
++      ? '   ✅ Created README.md from the Development template'
++      : '   ✅ Updated README.md Development section'
++  );
 +}
 +
  /**
   * Build the full list of files to inject, with source and destination paths
   */
-@@ -878,6 +938,7 @@ export async function performInjection(
+@@ -878,6 +1019,7 @@ export async function performInjection(
        targetPath,
        autoConfirm
      );
-+    await promptReadmeDevelopmentUpdate(targetPath);
++    await promptReadmeUpdate(targetPath);
      await cleanNpmArtifactsIfNeeded(targetPath);
      await ensureTsxInstalled(targetPath);
      await injectScripts(targetPath, approvedDests, enableReleaseTests);
 diff --git a/scripts/inject-path.ts b/scripts/inject-path.ts
-index aebb9a4..75d9444 100644
+index aebb9a4..091852d 100644
 --- a/scripts/inject-path.ts
 +++ b/scripts/inject-path.ts
 @@ -38,7 +38,9 @@ async function main(): Promise<void> {
@@ -227,7 +308,7 @@ index aebb9a4..75d9444 100644
        console.error(`   Options:`);
 -      console.error(`     --yes, -y           Auto-confirm injection`);
 +      console.error(
-+        `     --yes, -y           Auto-confirm configuration; README updates still ask`
++        `     --yes, -y           Auto-confirm configuration; README changes still ask`
 +      );
        console.error(`     --dry-run           Check only (no injection)`);
        console.error(`   Shortcuts:`);
@@ -259,12 +340,16 @@ index 400574e..386f353 100644
        gitExec('git push');
        console.log(`Version successfully updated to ${targetVersion} and pushed.`);
      } catch (pushError) {
-diff --git a/templates/development-section.md b/templates/development-section.md
+diff --git a/templates/README.development.md b/templates/README.development.md
 new file mode 100644
-index 0000000..9620fbf
+index 0000000..c5b44e3
 --- /dev/null
-+++ b/templates/development-section.md
-@@ -0,0 +1,10 @@
++++ b/templates/README.development.md
+@@ -0,0 +1,14 @@
++
++
++## Development
++
 +### Tests
 +
 +- `yarn test` runs all test files in `tests/`.
