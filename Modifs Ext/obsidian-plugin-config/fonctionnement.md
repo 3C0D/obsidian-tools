@@ -41,9 +41,15 @@ Mémo court et structuré pour ne pas avoir à relire tout le dépôt `3C0D/obsi
 
 ---
 
-## 3. État des corrections (`changes.patch`)
+## 3. État des corrections
 
-### Déjà dans `Modifs Ext/obsidian-plugin-config/changes.patch`
+### Changements appliqués sur `obsidian-plugin-config`
+
+Le patch `Modifs Ext/obsidian-plugin-config/changes.patch` a été appliqué, puis retiré.
+La liste prête à être reprise dans les notes de release se trouve dans
+[`changements-appliques.md`](changements-appliques.md).
+
+### Détail des changements appliqués
 - **Saut de ligne final (`\n`) sur 4 `JSON.stringify`** (`scripts/inject-core.ts` ×2, `scripts/update-version-config.ts`, `templates/scripts/update-version.ts`).
 - **Retour de `--yes` / `-y`** dans `scripts/build-npm.ts` et `bin/obsidian-inject.js`.
 - **`templates/gitignore.template`** : ajout de `.env`, `.env.local` et `!.vscode/extensions.json`.
@@ -79,4 +85,4 @@ Mémo court et structuré pour ne pas avoir à relire tout le dépôt `3C0D/obsi
 - Version alignée à `1.7.6` dans `package.json` et `bin/obsidian-inject.js`.
 
 ### Points encore à décider
-- Aucun pour l’instant — tout ce qui a été validé est dans `changes.patch` *(les pistes futures sont dans `idees.md`)*.
+- Aucun pour l’instant — les changements validés sont appliqués et décrits dans `changements-appliques.md` *(les pistes futures sont dans `idees.md`)*.

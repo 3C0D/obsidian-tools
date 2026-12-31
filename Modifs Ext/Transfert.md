@@ -6,12 +6,13 @@ Guide court pour appliquer dans un autre dépôt (ex. `obsidian-plugin-config`, 
 
 ## Organisation du dossier `Modifs Ext/`
 
-Pour chaque dépôt modifié, on crée un sous-dossier dédié contenant **uniquement `changes.patch`** (`git diff`) — pas besoin de recopier les fichiers entiers.
+Pour chaque dépôt modifié, on crée un sous-dossier dédié. Tant que le patch n’est pas appliqué, il contient **`changes.patch`** (`git diff`) — pas besoin de recopier les fichiers entiers.
+Une fois le patch appliqué, on supprime `changes.patch` et on conserve ou crée `changements-appliques.md` pour garder la trace des changements.
 - **Jamais de dossier `.git/`** à l’intérieur (sinon Git le traite comme un sous-module cassé).
 
 Contenu actuel :
 - `obsidian-plugin-config/` — pour **`3C0D/obsidian-plugin-config`** :
-  - `changes.patch` — correctifs cumulés (`\n` JSON, `--yes`/`-y`, `.gitignore`, `@electron/remote`, `noImplicitThis`, `.prettierignore`, `release.yml`, `eslint-plugin-import`, `esbuild onEnd`, `node >=22` + `engines.node`, `eslint .`, `*.patch` LF, `inject-core.ts`).
+  - `changements-appliques.md` — correctifs déjà appliqués, à reprendre dans les notes de release ; le patch correspondant a été retiré.
   - `fonctionnement.md` — schéma, flux `.env` et points restants à décider.
   - `idees.md` — évolutions futures à étudier plus tard (ex. section `Development` dans `README.md`).
 - `vault-name/changes.patch` — correctif `prettier:fix` pour **`3C0D/Obsidian-Vault-Name-in-Status-Bar`** (déjà poussé en `104aca2`).
