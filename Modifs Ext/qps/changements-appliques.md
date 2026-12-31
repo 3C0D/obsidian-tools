@@ -1,6 +1,6 @@
 # Changements appliqués — Quick Plugin Switcher
 
-Base du patch recréé : `master` QPS **`d0a073d`** (`update`). Ce commit contient déjà la PR #44, les correctifs de `6982f58`, la réorganisation des tests et la section Tests du README. Le patch prépare les corrections de suivi demandées dans Arena ; il n’a pas été poussé vers QPS.
+La version complète du patch a été préparée contre `master` QPS **`d0a073d`** (`update`). Ce commit contient déjà la PR #44, les correctifs de `6982f58`, la réorganisation des tests et la section Tests du README. Le `changes.patch` courant est le delta Windows pour un clone QPS ayant déjà appliqué la version précédente ; il n’a pas été poussé vers QPS.
 
 ## Déjà présent sur le master QPS
 
@@ -18,12 +18,13 @@ Base du patch recréé : `master` QPS **`d0a073d`** (`update`). Ce commit contie
 - `docs/TESTS.md`, `docs/GUIDE_AGENT_IA.md` et `docs/CONFIGURATION_PLUGIN_OBSIDIAN.md` décrivent ce nouvel ordre.
 - `tests/release-checks.test.ts` vérifie maintenant l’ordre des commandes et la présence des deux commandes dans l’aide.
 - `tests/vault-import.test.ts` utilise des junctions pour les alias de dossiers sous Windows et une junction de dossier pour le fixture de lien sous Windows, afin d’éviter les erreurs `EPERM` liées aux droits de création des liens symboliques.
-- Le nom du patch reste `changes.patch` ; il est remplacé par la version cumulée la plus récente.
+- Le nom du patch reste `changes.patch` ; la version courante est remplacée par le delta calculé contre l’état déjà patché.
 - Aucun formatage Prettier n’a été appliqué.
 
 ## Validation locale
 
-- Patch appliqué avec index sur un clone propre de `d0a073d`, contrôle inverse réussi et diff comparé octet par octet au diff source.
+- Version complète appliquée avec index sur un clone propre de `d0a073d`, contrôle inverse réussi et diff comparé octet par octet au diff source.
+- Le delta courant a été appliqué sur une copie ayant déjà la version précédente ; le résultat a été comparé octet par octet au patch complet.
 - `yarn test` : 18 fichiers de tests réussis après la correction des liens Windows, dont `mobile-load`, `vault-import` et les nouvelles assertions de release. La correction Windows est validée localement sous Linux et reste à confirmer sur le poste Windows.
 - `yarn check:versions`, `yarn lint` et `yarn build` : réussis avec les dépendances du lockfile (`obsidian 1.12.3`).
 - `yarn run help` affiche les nouvelles commandes et leurs objectifs.

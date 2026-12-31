@@ -18,7 +18,7 @@ Contenu actuel :
   - `idees.md` — évolutions futures à étudier plus tard.
 - `vault-name/changes.patch` — correctif `prettier:fix` pour **`3C0D/Obsidian-Vault-Name-in-Status-Bar`** (déjà poussé en `104aca2`).
 - `qps/` — pour **`3C0D/obsidian-quick-plugin-switcher`** :
-  - `changes.patch` — patch recréé contre le `master` QPS **`d0a073d`** : documentation de `check:versions`, aide avec `yarn test` et `yarn check:versions`, alias regroupés, ordre **versions → lint → tests → build** dans la CI, la release et le script local, documentation, tests de release et compatibilité Windows des liens dans `tests/vault-import.test.ts`. La section Tests du README est déjà présente dans cette base.
+  - `changes.patch` — delta pour un clone QPS ayant déjà appliqué la version précédente : compatibilité Windows des liens dans `tests/vault-import.test.ts`. La version complète contre `d0a073d` comprend aussi la documentation, les alias, l’ordre des contrôles et les tests de release.
   - `changements-appliques.md` — notes de release : base `d0a073d`, PR #44, nouveaux changements de tests, commandes, ordre des contrôles et résultats de validation.
   - `Quick Plugin Switcher.md` — corrections techniques (Electron / `@electron/remote`, détection `obsidian.json`).
   - `Transfert Config vers QPS.md` — améliorations fonctionnelles reprises d’`obsidian-tools` (sélection `code`/`data.json`, alertes plugins dev, fusion JSON).
@@ -28,11 +28,10 @@ Contenu actuel :
 
 ## Quel patch utiliser ?
 
-- Le nom reste **`changes.patch`** : il est remplacé par la version cumulée la plus récente à chaque mise à jour.
-- Il est calculé contre la base indiquée dans le dossier et s’applique **une seule fois sur un clone propre à cette base**.
-- On peut parfois appliquer un second patch par-dessus le premier, mais uniquement s’il est calculé contre l’état résultant du premier. Deux patchs cumulés contre la même base ne peuvent pas être enchaînés.
-- Si ton clone est déjà patché, ne réapplique pas le nouveau `changes.patch` : repars de la base indiquée ou demande un patch recalculé contre son état actuel.
-- Ne pas faire de `git add`, `commit` ou `pull` ne rend pas un patch cumulé rejouable. Dans le dépôt cible, on peut appliquer des correctifs successifs, lancer les validations, puis faire **un seul commit final** si on veut sauvegarder le résultat. Les commits et pushes de la branche Arena servent à partager les patchs et les notes.
+- Le nom reste **`changes.patch`** : chaque version est commitée et poussée dans Arena, puis appliquée sur le clone de travail avant la modification suivante.
+- La version QPS courante est un **delta** pour un clone ayant déjà la version précédente. Applique-la sur cet état, pas sur une base propre.
+- Pour un clone propre à `d0a073d`, utilise la version complète disponible dans l’historique Arena, ou demande une version recalculée contre l’état actuel.
+- Il n’est pas nécessaire de faire un commit entre deux applications successives. Dans le dépôt cible, le commit final reste facultatif ; les commits Arena servent à partager les patchs et les notes.
 
 ## Méthode 1 — Depuis VS Code / terminal local (recommandé)
 
