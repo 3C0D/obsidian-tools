@@ -13,15 +13,14 @@ Base du patch : `master` **`f838112`** (`fix(reveal): améliorer la fiabilité d
 ## Délai, distance et listeners
 
 - Le seuil de **`trackpadThreshold`** reste la distance qui déclenche l’action ; il n’a pas été remplacé par un délai.
-- Un timeout fixe de **2 000 ms** (`GESTURE_TIMEOUT_MS`) démarre lorsque la combinaison complète des modificateurs arme le geste. Il n’est pas renouvelé par les mouvements et annule le geste s’il n’a pas abouti dans ce délai.
-- Le timeout est annulé si le geste aboutit, si le modificateur est relâché, si un clic-glisser commence, ou au `blur`/`focus`/`visibilitychange`/`pointercancel`.
-- Les répétitions automatiques de `keydown` (`e.repeat`) ne redémarrent pas le chronomètre.
-- Le code de base ne contenait aucun reset au `blur`/`focus` ; ces réinitialisations ont été ajoutées pour éviter de continuer un ancien geste au retour dans Obsidian.
+- Le timer de **2 000 ms** a été **commenté temporairement** (`GESTURE_TIMEOUT_MS`, `resetTimeout`, l’armement du `setTimeout` et son annulation). Il pourra être réactivé plus tard si les tests montrent qu’il est encore nécessaire.
+- Le reset au `blur`/`focus`/`visibilitychange`/`pointercancel` reste actif et constitue la protection principale pour l’instant.
+- Les répétitions automatiques de `keydown` (`e.repeat`) sont ignorées pour éviter de réarmer le geste pendant qu’un modificateur reste enfoncé.
 
 ## Validation locale
 
 - `tsc --noEmit -skipLibCheck` : réussi.
 - `yarn lint` : réussi.
 - `yarn build` : réussi dans le clone temporaire.
-- Tests temporaires des handlers : movement sans clic, perte de focus, modificateur relâché, clic-glisser, reset au blur, pointer up, timeout de 2 000 ms et annulation après une action réussie : réussis.
+- Tests temporaires des handlers : movement sans clic, perte de focus, modificateur relâché, clic-glisser, reset au blur, pointer up et absence de timer programmé pendant que le timer est commenté : réussis.
 - Le patch doit encore être validé avec la souris physique et le trackpad dans Obsidian sur le PC ; ces tests matériel ne sont pas possibles dans le sandbox.
