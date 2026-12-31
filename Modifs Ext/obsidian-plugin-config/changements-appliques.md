@@ -3,7 +3,7 @@
 Les modifications ci-dessous sont préparées dans le patch Arena du projet `obsidian-plugin-config`.
 Ce document peut servir de base aux notes de release ; aucun push OPC n’a été effectué.
 
-Base du patch recréé : `master` OPC **`10017dd`** (`update`). Les correctifs de synchronisation Git des scripts `acp.ts`, `build-npm.ts` et `update-version-config.ts` sont déjà présents sur cette base et ne sont pas répétés dans `changes.patch`. Le `README.md` racine d’OPC est exclu du patch.
+Base du patch recalculé : `main` OPC **`10017dd`** (`update`), fraîchement cloné depuis GitHub. Les correctifs de synchronisation Git des scripts `acp.ts`, `build-npm.ts` et `update-version-config.ts` sont déjà présents sur cette base et ne sont pas répétés dans `changes.patch`. Le patch contient les onze fichiers nécessaires ; le `README.md` racine d’OPC est exclu.
 
 ## Synchronisation Git et sécurité
 
@@ -58,7 +58,8 @@ Base du patch recréé : `master` OPC **`10017dd`** (`update`). Les correctifs d
 
 ## Validation de la mise à jour du README
 
-- Le patch recréé contre `10017dd` a été appliqué avec index, le contrôle inverse et la comparaison au diff source ont réussi sur un clone propre. Le `README.md` racine d’OPC est absent du patch.
+- Le patch OPC complet régénéré contre `main 10017dd` a été appliqué avec index sur un clone propre, le contrôle inverse et la comparaison avec l’état final ont réussi. Le `README.md` racine d’OPC est absent du patch.
+- Le patch QPS ne doit pas être appliqué à OPC ; le fichier OPC est `Modifs Ext/obsidian-plugin-config/changes.patch`.
 - `npx tsc --noEmit` et `yarn lint` sont réussis ; ESLint conserve un avertissement préexistant dans `templates/scripts/typingsPlugin.ts`.
 - Les tests ciblés couvrent la conservation du préfixe et du suffixe après Development, CRLF, l’idempotence, l’injection des nouveaux scripts et l’activation/désactivation de `yarn test` dans la release.
 - Les opérations de création, de sauvegarde du sample, de collision de nom de backup et de README personnalisé sans Development ont été testées précédemment.

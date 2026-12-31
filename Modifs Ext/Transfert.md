@@ -12,7 +12,7 @@ On conserve `changes.patch` et `changements-appliques.md` pour garder la trace d
 
 Contenu actuel :
 - `obsidian-plugin-config/` — pour **`3C0D/obsidian-plugin-config`** :
-  - `changes.patch` — patch recréé contre le `master` OPC **`10017dd`** : gestion du README des plugins cibles avec `templates/README.development.md` (création si absent, sauvegarde du sample Obsidian, mise à jour uniquement de la section Development en conservant le reste du README), avec confirmation même en mode `--yes`. Il ajoute aussi `check:versions` aux templates, la documentation de l’aide et l’ordre **versions → lint → tests → build**. Le `README.md` racine d’OPC est exclu. Les correctifs Git déjà présents sur cette base ne sont pas répétés.
+  - `changes.patch` — patch OPC complet recalculé contre **`main` OPC `10017dd`** : gestion du README des plugins cibles avec `templates/README.development.md` (création si absent, sauvegarde du sample Obsidian, mise à jour uniquement de la section Development en conservant le reste du README), avec confirmation même en mode `--yes`. Il ajoute aussi `check:versions` aux templates, la documentation de l’aide et l’ordre **versions → lint → tests → build**. Le `README.md` racine d’OPC est exclu. Les correctifs Git déjà présents sur cette base ne sont pas répétés.
   - `changements-appliques.md` — notes de release, dont `check:versions`, les commandes de tests, l’activation de `yarn test` dans la release et l’ordre des contrôles.
   - `fonctionnement.md` — schéma, flux `.env`, comportement des README et points restants à décider.
   - `idees.md` — évolutions futures à étudier plus tard.
@@ -30,7 +30,8 @@ Contenu actuel :
 
 - Le nom reste **`changes.patch`** : chaque version est commitée et poussée dans Arena, puis appliquée sur le clone de travail avant la modification suivante.
 - La version QPS courante est calculée contre `master` **`07db1b9`**. Elle s’applique sur un clone de ce commit ; les autres changements demandés y sont déjà committés.
-- Les commandes `git apply` doivent être lancées **depuis le dépôt QPS** (`obsidian-quick-plugin-switcher`), pas depuis `obsidian-tools`.
+- Les commandes `git apply` doivent être lancées **depuis le dépôt cible**, pas depuis `obsidian-tools` : `obsidian-quick-plugin-switcher` pour QPS et `obsidian-plugin-config` pour OPC.
+- Pour OPC, utilise `Modifs Ext/obsidian-plugin-config/changes.patch`, jamais le patch QPS ; la branche OPC est `main`.
 - Il n’est pas nécessaire de faire un commit entre deux applications successives. Dans le dépôt cible, le commit final reste facultatif ; les commits Arena servent à partager les patchs et les notes.
 
 ## Méthode 1 — Depuis VS Code / terminal local (recommandé)
