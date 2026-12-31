@@ -12,14 +12,14 @@ Une fois le patch appliqué, on supprime `changes.patch` et on conserve ou crée
 
 Contenu actuel :
 - `obsidian-plugin-config/` — pour **`3C0D/obsidian-plugin-config`** :
-  - `changes.patch` — patch recréé contre le `master` OPC **`10017dd`** : gestion du README des plugins cibles avec `templates/README.development.md` (création si absent, sauvegarde du sample Obsidian, mise à jour de Development existante), avec confirmation même en mode `--yes`. Les correctifs Git déjà présents sur cette base ne sont pas répétés.
-  - `changements-appliques.md` — notes de release, dont les commandes de tests et l’activation de `yarn test` dans la release.
+  - `changes.patch` — patch recréé contre le `master` OPC **`10017dd`** : gestion du README des plugins cibles avec `templates/README.development.md` (création si absent, sauvegarde du sample Obsidian, mise à jour uniquement de la section Development en conservant le reste du README), avec confirmation même en mode `--yes`. Il ajoute aussi `check:versions` aux templates, la documentation de l’aide et l’ordre **versions → lint → tests → build**. Le `README.md` racine d’OPC est exclu. Les correctifs Git déjà présents sur cette base ne sont pas répétés.
+  - `changements-appliques.md` — notes de release, dont `check:versions`, les commandes de tests, l’activation de `yarn test` dans la release et l’ordre des contrôles.
   - `fonctionnement.md` — schéma, flux `.env`, comportement des README et points restants à décider.
   - `idees.md` — évolutions futures à étudier plus tard.
 - `vault-name/changes.patch` — correctif `prettier:fix` pour **`3C0D/Obsidian-Vault-Name-in-Status-Bar`** (déjà poussé en `104aca2`).
 - `qps/` — pour **`3C0D/obsidian-quick-plugin-switcher`** :
-  - `changes.patch` — patch recréé contre le `master` QPS **`ecdd009`** : uniquement la section Tests du README principal (`yarn test` et test unique). Les tests dans `tests/`, la commande unique et les garde-fous de release sont déjà présents sur cette base.
-  - `changements-appliques.md` — notes de release : base `6982f58`, PR #44, nouveaux changements de tests, commandes et résultats de validation.
+  - `changes.patch` — patch recréé contre le `master` QPS **`d0a073d`** : documentation de `check:versions`, aide avec `yarn test` et `yarn check:versions`, alias regroupés, ordre **versions → lint → tests → build** dans la CI, la release et le script local, documentation et tests associés. La section Tests du README est déjà présente dans cette base.
+  - `changements-appliques.md` — notes de release : base `d0a073d`, PR #44, nouveaux changements de tests, commandes, ordre des contrôles et résultats de validation.
   - `Quick Plugin Switcher.md` — corrections techniques (Electron / `@electron/remote`, détection `obsidian.json`).
   - `Transfert Config vers QPS.md` — améliorations fonctionnelles reprises d’`obsidian-tools` (sélection `code`/`data.json`, alertes plugins dev, fusion JSON).
 - `securite-fichiers.md` — règles de sécurité réutilisables (`copy`, `move`, symlinks, `COPYFILE_EXCL`, modales).
@@ -84,3 +84,4 @@ On n’écrit jamais ce fichier à la main : on modifie le code normalement, pui
 2. On modifie les fichiers dans `/tmp/<nom-court>` et on vérifie que tout compile (`tsc`, `eslint`, build).
 3. On génère **`Modifs Ext/<nom-court>/changes.patch`** avec `git diff > changes.patch`.
 4. Une fois le patch vérifié et appliqué sur le dépôt cible, on peut supprimer `Modifs Ext/<nom-court>/` pour garder `obsidian-tools` léger.
+5. **Toujours committer puis pousser la branche Arena courante** dans `obsidian-tools` après la préparation des patchs ou des notes. Ensuite, un `git pull` dans le clone local `obsidian-tools` permet de récupérer les fichiers. Ne jamais pousser ces patchs vers les dépôts cibles.
