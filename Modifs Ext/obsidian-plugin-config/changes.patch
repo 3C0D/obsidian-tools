@@ -59,43 +59,10 @@ index eeda78a..a9c713d 100644
    console.log(`📦 From: ${packageRoot}\n`);
  
    try {
-diff --git a/scripts/acp.ts b/scripts/acp.ts
-index 5d22f2e..04f77cd 100644
---- a/scripts/acp.ts
-+++ b/scripts/acp.ts
-@@ -23,6 +23,9 @@ async function isInCentralizedRepo(): Promise<boolean> {
- 
- async function main(): Promise<void> {
-   try {
-+    // Synchronize before building or committing so we never commit on an outdated branch
-+    await ensureGitSync();
-+
-     if (process.argv.includes('-b')) {
-       console.log('Building...');
-       // For obsidian-plugin-config, just run TypeScript check
-@@ -49,9 +52,6 @@ async function main(): Promise<void> {
-     // get current branch name
-     const currentBranch = gitOutput('git rev-parse --abbrev-ref HEAD');
- 
--    // Ensure Git is synchronized before pushing
--    await ensureGitSync();
--
-     try {
-       gitExec(`git push origin ${currentBranch}`);
-       console.log(`Commit and push successful to origin/${currentBranch}`);
 diff --git a/scripts/build-npm.ts b/scripts/build-npm.ts
-index 604c15d..75a44c1 100644
+index a720612..75a44c1 100644
 --- a/scripts/build-npm.ts
 +++ b/scripts/build-npm.ts
-@@ -3,7 +3,7 @@
- import { readFile, writeFile, mkdir } from 'fs/promises';
- import path from 'path';
- import { execSync } from 'child_process';
--import { gitExec, gitOutput, isValidPath } from './utils.ts';
-+import { ensureGitSync, gitExec, gitOutput, isValidPath } from './utils.ts';
- 
- /**
-  * Generate bin/obsidian-inject.js from template
 @@ -61,11 +61,11 @@ Injection system for autonomous Obsidian plugins
  USAGE:
    obsidian-inject                    # Inject in current directory (with confirmation)
@@ -119,16 +86,6 @@ index 604c15d..75a44c1 100644
    console.log(\`📦 From: \${packageRoot}\\n\`);
  
    try {
-@@ -290,6 +290,9 @@ async function buildAndPublishNpm(): Promise<void> {
-     // Step 4: Commit and push
-     console.log(`\n📤 Step 4/5: Committing and pushing changes...`);
-     try {
-+      // Synchronize again before the final commit and push
-+      await ensureGitSync();
-+
-       // Add all changes
-       gitExec('git add -A');
- 
 diff --git a/scripts/inject-core.ts b/scripts/inject-core.ts
 index b395dec..5777755 100644
 --- a/scripts/inject-core.ts
@@ -313,33 +270,6 @@ index aebb9a4..091852d 100644
        console.error(`     --dry-run           Check only (no injection)`);
        console.error(`   Shortcuts:`);
        console.error(`     yarn check-plugin ../plugin    # Verification only`);
-diff --git a/scripts/update-version-config.ts b/scripts/update-version-config.ts
-index 400574e..386f353 100644
---- a/scripts/update-version-config.ts
-+++ b/scripts/update-version-config.ts
-@@ -93,7 +93,11 @@ async function updatePackageVersion(targetVersion: string): Promise<void> {
- 
- async function updateVersion(): Promise<void> {
-   try {
--    const currentVersion = process.env.npm_package_version || '1.0.0';
-+    // Synchronize before reading the version or modifying files
-+    await ensureGitSync();
-+
-+    const pkg = JSON.parse(await readFile('package.json', 'utf8'));
-+    const currentVersion = pkg.version || process.env.npm_package_version || '1.0.0';
-     const targetVersion = await getTargetVersion(currentVersion);
- 
-     if (!targetVersion) {
-@@ -120,9 +124,6 @@ async function updateVersion(): Promise<void> {
-     }
- 
-     try {
--      // Ensure Git is synchronized before pushing
--      await ensureGitSync();
--
-       gitExec('git push');
-       console.log(`Version successfully updated to ${targetVersion} and pushed.`);
-     } catch (pushError) {
 diff --git a/templates/README.development.md b/templates/README.development.md
 new file mode 100644
 index 0000000..c5b44e3

@@ -46,7 +46,7 @@ Mémo court et structuré pour ne pas avoir à relire tout le dépôt `3C0D/obsi
 
 ### Changements appliqués sur `obsidian-plugin-config`
 
-Le patch `Modifs Ext/obsidian-plugin-config/changes.patch` regroupe les correctifs à appliquer, dont la gestion du README des plugins cibles à partir du template complet.
+Le patch `Modifs Ext/obsidian-plugin-config/changes.patch` a été recréé contre le `master` OPC **`10017dd`**. Il contient la gestion du README des plugins cibles à partir du template complet, sans répéter les correctifs Git déjà présents sur cette base.
 La liste prête à être reprise dans les notes de release se trouve dans
 [`changements-appliques.md`](changements-appliques.md).
 

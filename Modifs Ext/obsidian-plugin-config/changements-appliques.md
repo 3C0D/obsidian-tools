@@ -3,6 +3,8 @@
 Les modifications ci-dessous ont été appliquées au projet `obsidian-plugin-config`.
 Ce document peut servir de base aux notes de release.
 
+Base du patch recréé : `master` OPC **`10017dd`** (`update`). Les correctifs de synchronisation Git des scripts `acp.ts`, `build-npm.ts` et `update-version-config.ts` sont déjà présents sur cette base et ne sont pas répétés dans `changes.patch`.
+
 ## Synchronisation Git et sécurité
 
 - Avant une mise à jour de version, une publication ou un tag, le projet synchronise sa branche avec `git pull --ff-only`.
@@ -55,6 +57,7 @@ Ce document peut servir de base aux notes de release.
 
 ## Validation de la mise à jour du README
 
+- Le patch recréé contre `10017dd` a été appliqué, désappliqué et comparé au diff source avec succès sur un clone propre.
 - `npx tsc --noEmit` et `yarn lint` sont réussis ; ESLint conserve un avertissement préexistant dans `templates/scripts/typingsPlugin.ts`.
 - Les tests du template et du remplacement couvrent les deux lignes vides initiales, l’absence de section, la conservation du préfixe, la suppression du bloc après Development, CRLF, l’idempotence et la détection du sample Obsidian.
 - Les opérations de création, de sauvegarde du sample, de collision de nom de backup et de README personnalisé sans Development ont été testées.
