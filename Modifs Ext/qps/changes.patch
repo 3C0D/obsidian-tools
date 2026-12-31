@@ -1,14 +1,218 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 1409c3c..4f7626c 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -1,8 +1,8 @@
+ name: CI
+ 
+-# Runs on every pull request and on pushes to master: type-check + bundle, lint, the
+-# version-file check and the regression test suites. The release workflow (release.yml)
+-# runs the same checks, in the same order, before publishing a tag.
++# Runs on every pull request and on pushes to master: version-file check, lint,
++# regression test suites and type-check + bundle. The release workflow (release.yml)
++# and local release script run the same checks, in the same order, before publishing a tag.
+ on:
+   pull_request:
+   push:
+@@ -36,14 +36,14 @@ jobs:
+       - name: Install
+         run: yarn install --frozen-lockfile
+ 
+-      - name: Build (type-check + bundle)
+-        run: yarn build
++      - name: Version files agree
++        run: yarn check:versions
+ 
+       - name: Lint
+         run: yarn lint
+ 
+-      - name: Version files agree
+-        run: yarn check:versions
+-
+       - name: Test suites
+         run: yarn test
++
++      - name: Build (type-check + bundle)
++        run: yarn build
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+index 3fcd0e8..dd426ba 100644
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -27,21 +27,21 @@ jobs:
+       - name: Install
+         run: yarn install --frozen-lockfile
+ 
+-      # A tag must never publish code that lint or the suites would have refused.
++      # A tag must never publish code that version files, lint or the suites would have refused.
++      - name: Version files agree
++        run: yarn check:versions
++
+       - name: Lint
+         run: yarn lint
+ 
+-      - name: Version files agree
+-        run: yarn check:versions
++      - name: Test suites
++        run: yarn test
+ 
+-      # Same order as ci.yml and yarn release: build first, then the suites.
++      # Same order as ci.yml and yarn release: tests before the final build.
+       - name: Build
+         id: build
+         run: yarn build
+ 
+-      - name: Test suites
+-        run: yarn test
+-
+       # Create the release on GitHub
+       - name: Create Release
+         id: create_release
 diff --git a/README.md b/README.md
-index 38efcd8..bd50be2 100644
+index bd50be2..84c7c97 100644
 --- a/README.md
 +++ b/README.md
-@@ -405,4 +405,9 @@ QPS provides desktop and touch interfaces. Mobile improvements have been tested
+@@ -404,6 +404,7 @@ QPS provides desktop and touch interfaces. Mobile improvements have been tested
+ - **`yarn build`**: type-check and build the plugin in the repository folder.
  - **`yarn real`**: build and install QPS in the main vault configured with `REAL_VAULT`.
  - **`yarn lint`**: check TypeScript code with ESLint.
++- **`yarn check:versions`**: verify that `manifest.json`, `package.json` and `versions.json` agree.
  
-+### Tests
+ ### Tests
+ 
+diff --git a/docs/CONFIGURATION_PLUGIN_OBSIDIAN.md b/docs/CONFIGURATION_PLUGIN_OBSIDIAN.md
+index f21c388..c0082f7 100644
+--- a/docs/CONFIGURATION_PLUGIN_OBSIDIAN.md
++++ b/docs/CONFIGURATION_PLUGIN_OBSIDIAN.md
+@@ -186,7 +186,7 @@ En plus de `module` / `moduleResolution` (section 10), certaines options assuren
+ 
+ ### CI sur les Pull Requests (`ci.yml`)
+ 
+-Exécute automatiquement les vérifications sur les serveurs GitHub (`pull_request` et `push` sur la branche principale) : installation (`yarn install --frozen-lockfile`), `yarn build`, `yarn lint` et les tests.
++Exécute automatiquement les vérifications sur les serveurs GitHub (`pull_request` et `push` sur la branche principale) : installation (`yarn install --frozen-lockfile`), puis `yarn check:versions`, `yarn lint`, `yarn test` et `yarn build`, dans cet ordre.
+ 
+ - **Par défaut, purement indicatif :** si le workflow échoue, GitHub affiche une croix rouge mais **n'empêche pas de merger** la PR — même via l'interface web de GitHub, le bouton *Merge* reste cliquable.
+ - **Pour bloquer physiquement le bouton Merge** (interface web ET `git`/API), créer un Ruleset sur GitHub :
+diff --git a/docs/GUIDE_AGENT_IA.md b/docs/GUIDE_AGENT_IA.md
+index 0ae5a91..cfa0f72 100644
+--- a/docs/GUIDE_AGENT_IA.md
++++ b/docs/GUIDE_AGENT_IA.md
+@@ -76,8 +76,8 @@
+ ## Vérifications avant de terminer
+ 
+ 1. Repérer les appels et comportements existants avant de modifier une fonction partagée ; conserver les commentaires existants. Les nouveaux commentaires et le code restent en anglais.
+-2. Exécuter `yarn build`, `yarn lint`, `git diff --check` et les suites de tests concernées par la modification (18 au total, liste dans [Tests](TESTS.md)).
+-3. `yarn test` exécute tous les fichiers `tests/*.test.ts` ; pour un seul test, utilise `yarn tsx --test tests/platform.test.ts` en adaptant le chemin. `yarn check:versions` compare `manifest.json`, `package.json` et `versions.json`. La CI (`.github/workflows/ci.yml`) exécute `yarn build`, `yarn lint`, `yarn check:versions` et `yarn test` sur chaque pull request et push vers `master` ; la publication (`release.yml`) exécute les mêmes contrôles avant un tag. Le contenu de chaque test est décrit dans [Tests](TESTS.md).
++2. Exécuter `yarn check:versions`, `yarn lint`, `yarn test`, `yarn build` et `git diff --check` (18 suites au total, liste dans [Tests](TESTS.md)).
++3. `yarn test` exécute tous les fichiers `tests/*.test.ts` ; pour un seul test, utilise `yarn tsx --test tests/platform.test.ts` en adaptant le chemin. `yarn check:versions` compare `manifest.json`, `package.json` et `versions.json`. La CI (`.github/workflows/ci.yml`) exécute `yarn check:versions`, `yarn lint`, `yarn test` puis `yarn build` sur chaque pull request et push vers `master` ; la publication (`release.yml`) et le script local `yarn release` exécutent les mêmes contrôles dans le même ordre avant un tag. Le contenu de chaque test est décrit dans [Tests](TESTS.md).
+ 4. Pour une logique de plateforme, vérifier au minimum les parcours desktop et mobile dans Obsidian ou un environnement mobile fiable. Tester les menus tactiles, pas seulement les raccourcis.
+ 5. Pour une modification d’installation/mise à jour, tester une source réelle, les refus/erreurs réseau et le rollback avant d’affirmer que le parcours est validé.
+ 
+diff --git a/docs/TESTS.md b/docs/TESTS.md
+index 6a8f025..7c4d26a 100644
+--- a/docs/TESTS.md
++++ b/docs/TESTS.md
+@@ -27,9 +27,9 @@ yarn check:plugin-ids
+ 
+ `check:plugin-ids` demande Internet. `check:versions` compare `manifest.json`, `package.json` et `versions.json`.
+ 
+-À chaque pull request, GitHub Actions exécute `yarn build`, `yarn lint`, `yarn check:versions` et `yarn test` (`.github/workflows/ci.yml`).
++À chaque pull request, GitHub Actions exécute les contrôles dans cet ordre : `yarn check:versions`, `yarn lint`, `yarn test` puis `yarn build` (`.github/workflows/ci.yml`).
+ 
+-À chaque tag (`release.yml`), les contrôles sont exécutés **avant la publication** : `yarn check:versions`, `yarn lint`, `yarn build` puis `yarn test`. Le script local `yarn release` lance les mêmes contrôles avant de créer le tag.
++À chaque tag (`release.yml`), les contrôles sont exécutés **dans le même ordre et avant la publication** : `yarn check:versions`, `yarn lint`, `yarn test` puis `yarn build`. Le script local `yarn release` lance les mêmes contrôles avant de créer le tag.
+ 
+ `tests/release-checks.test.ts` vérifie les versions, la présence de ces contrôles dans la CI et la release, ainsi que l'organisation des tests dans `tests/`.
+ 
+diff --git a/package.json b/package.json
+index 7b6e684..d5a86ae 100644
+--- a/package.json
++++ b/package.json
+@@ -10,9 +10,9 @@
+     "real": "tsx scripts/esbuild.config.ts production real",
+     "acp": "tsx scripts/acp.ts",
+     "bacp": "tsx scripts/acp.ts -b",
+-    "release": "tsx scripts/release.ts",
+     "update-version": "tsx scripts/update-version.ts",
+     "v": "tsx scripts/update-version.ts",
++    "release": "tsx scripts/release.ts",
+     "r": "tsx scripts/release.ts",
+     "help": "tsx scripts/help.ts",
+     "h": "tsx scripts/help.ts",
+diff --git a/scripts/help.ts b/scripts/help.ts
+index 1d16e42..82a8064 100644
+--- a/scripts/help.ts
++++ b/scripts/help.ts
+@@ -13,9 +13,11 @@ DEVELOPMENT:
+   yarn build                       # Build production
+   yarn real                        # Build + install in real vault
+   yarn lint, lint:fix             # ESLint check/fix
++  yarn test                        # Run all tests in tests/
++  yarn check:versions              # Check manifest/package/versions consistency
+ 
+ VERSION & RELEASE:
+-  yarn v, update-version           # Update version (package.json + manifest.json)
++  yarn v, update-version           # Update manifest.json, package.json and versions.json
+   yarn release, r                  # Create GitHub release with tag
+ 
+ GIT OPERATIONS:
+diff --git a/scripts/release.ts b/scripts/release.ts
+index 15ffb4c..5d48d58 100644
+--- a/scripts/release.ts
++++ b/scripts/release.ts
+@@ -66,8 +66,8 @@ function runReleaseChecks(): void {
+   const steps: [string, string][] = [
+     ['version files', 'yarn check:versions'],
+     ['lint', 'yarn lint'],
+-    ['build', 'yarn build'],
+-    ['test suites', 'yarn test']
++    ['test suites', 'yarn test'],
++    ['build', 'yarn build']
+   ];
+   for (const [label, command] of steps) {
+     console.log(`\nRelease check: ${label}`);
+diff --git a/tests/release-checks.test.ts b/tests/release-checks.test.ts
+index 3a7beb8..3e8e138 100644
+--- a/tests/release-checks.test.ts
++++ b/tests/release-checks.test.ts
+@@ -56,21 +56,37 @@ assert.deepEqual(
+   'test suites must use the single test command, not individual test:* scripts'
+ );
+ 
++const expectedChecks = ['yarn check:versions', 'yarn lint', 'yarn test', 'yarn build'];
++const workflowCommands = (content: string): string[] =>
++  [...content.matchAll(/^\s*run:\s*(yarn (?:check:versions|lint|test|build))\s*$/gm)].map(
++    (match) => match[1]
++  );
 +
-+- **`yarn test`** runs all test files in `tests/`.
-+- **`yarn tsx --test tests/platform.test.ts`** runs one test file; replace `platform.test.ts` with the file you want to run.
+ const ci = fs.readFileSync('.github/workflows/ci.yml', 'utf8');
+ const ciTestRuns = [...ci.matchAll(/^\s*run: yarn test\s*$/gm)];
+ assert.equal(ciTestRuns.length, 1, 'ci.yml must run the single test command once');
+ assert.equal(ci.includes('yarn test:all'), false, 'ci.yml must not use the old aggregator');
++assert.deepEqual(workflowCommands(ci), expectedChecks, 'ci.yml must run the checks in order');
+ 
+ const release = fs.readFileSync('.github/workflows/release.yml', 'utf8');
+-for (const command of ['yarn check:versions', 'yarn lint', 'yarn build', 'yarn test']) {
+-  assert.equal(release.includes(command), true, `release.yml must run ${command}`);
+-}
++assert.deepEqual(
++  workflowCommands(release),
++  expectedChecks,
++  'release.yml must run the checks in order'
++);
+ assert.equal(release.includes('yarn test:all'), false, 'release.yml must not use the old aggregator');
+ 
+ const localRelease = fs.readFileSync('scripts/release.ts', 'utf8');
+-assert.equal(localRelease.includes("['test suites', 'yarn test']"), true);
++const localCommands = [...localRelease.matchAll(/\['[^']+', '(yarn [^']+)'\]/g)].map(
++  (match) => match[1]
++);
++assert.deepEqual(localCommands, expectedChecks, 'local release must run the checks in order');
+ assert.equal(localRelease.includes('yarn test:all'), false);
+ 
++const help = fs.readFileSync('scripts/help.ts', 'utf8');
++assert.ok(help.includes('yarn test'), 'help must document yarn test');
++assert.ok(help.includes('yarn check:versions'), 'help must document yarn check:versions');
 +
- See [Testing](docs/TESTS.md) for automated checks and manual verification in Obsidian.
+ const remainingScriptTests = fs
+   .readdirSync('scripts')
+   .filter((name) => /^test-.*\.ts$/.test(name));

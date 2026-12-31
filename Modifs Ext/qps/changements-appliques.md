@@ -1,6 +1,6 @@
 # Changements appliqués — Quick Plugin Switcher
 
-Base du patch recréé : `master` QPS **`ecdd009`** (`update`). Ce commit contient déjà la PR #44, les correctifs de `6982f58` et la réorganisation des tests. Le patch ne contient donc plus que l’ajout de la section Tests au README principal.
+Base du patch recréé : `master` QPS **`d0a073d`** (`update`). Ce commit contient déjà la PR #44, les correctifs de `6982f58`, la réorganisation des tests et la section Tests du README. Le patch prépare les corrections de suivi demandées dans Arena ; il n’a pas été poussé vers QPS.
 
 ## Déjà présent sur le master QPS
 
@@ -11,12 +11,18 @@ Base du patch recréé : `master` QPS **`ecdd009`** (`update`). Ce commit contie
 
 ## Contenu du patch recréé
 
-- Le README principal QPS ajoute une section **Tests** avec `yarn test` pour tout lancer et `yarn tsx --test tests/platform.test.ts` pour un seul test.
-- Aucun autre fichier n’est modifié par ce patch.
+- Le README documente `yarn check:versions` : vérification de la cohérence de `manifest.json`, `package.json` et `versions.json`. La section Tests avec `yarn test` est déjà présente dans la base `d0a073d`.
+- Les alias `update-version`/`v` et `release`/`r` sont regroupés dans `package.json`.
+- `scripts/help.ts` documente `yarn test`, `yarn check:versions` et les trois fichiers mis à jour par `yarn v` / `yarn update-version`.
+- La CI, `release.yml` et `scripts/release.ts` exécutent les contrôles dans le même ordre : **versions → lint → tests → build**.
+- `docs/TESTS.md`, `docs/GUIDE_AGENT_IA.md` et `docs/CONFIGURATION_PLUGIN_OBSIDIAN.md` décrivent ce nouvel ordre.
+- `tests/release-checks.test.ts` vérifie maintenant l’ordre des commandes et la présence des deux commandes dans l’aide.
+- Aucun formatage Prettier n’a été appliqué.
 
 ## Validation locale
 
-- Le patch a été appliqué, désappliqué et comparé au diff source sur un clone propre de `ecdd009`.
-- `yarn test` : 18 fichiers de tests réussis, dont `mobile-load`.
-- `yarn check:versions` et `yarn lint` : réussis.
-- `yarn build` reste bloqué par l’erreur `TS2612` dans `src/main.ts` (propriété `settings`), également présente sur la base non patchée ; ce fichier n’est pas modifié par ce patch.
+- Patch appliqué avec index sur un clone propre de `d0a073d`, contrôle inverse réussi et diff comparé octet par octet au diff source.
+- `yarn test` : 18 fichiers de tests réussis, dont `mobile-load` et les nouvelles assertions de release.
+- `yarn check:versions`, `yarn lint` et `yarn build` : réussis avec les dépendances du lockfile (`obsidian 1.12.3`).
+- `yarn run help` affiche les nouvelles commandes et leurs objectifs.
+- L’erreur `TS2612` obtenue avec l’ancien `node_modules` partagé venait de `obsidian 1.16.0`, absent du lockfile ; elle n’est pas causée par ce patch.

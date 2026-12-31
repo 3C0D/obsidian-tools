@@ -1,9 +1,9 @@
 # Changements appliqués — `obsidian-plugin-config`
 
-Les modifications ci-dessous ont été appliquées au projet `obsidian-plugin-config`.
-Ce document peut servir de base aux notes de release.
+Les modifications ci-dessous sont préparées dans le patch Arena du projet `obsidian-plugin-config`.
+Ce document peut servir de base aux notes de release ; aucun push OPC n’a été effectué.
 
-Base du patch recréé : `master` OPC **`10017dd`** (`update`). Les correctifs de synchronisation Git des scripts `acp.ts`, `build-npm.ts` et `update-version-config.ts` sont déjà présents sur cette base et ne sont pas répétés dans `changes.patch`.
+Base du patch recréé : `master` OPC **`10017dd`** (`update`). Les correctifs de synchronisation Git des scripts `acp.ts`, `build-npm.ts` et `update-version-config.ts` sont déjà présents sur cette base et ne sont pas répétés dans `changes.patch`. Le `README.md` racine d’OPC est exclu du patch.
 
 ## Synchronisation Git et sécurité
 
@@ -25,6 +25,7 @@ Base du patch recréé : `master` OPC **`10017dd`** (`update`). Les correctifs d
 - Les tests sont regroupés dans `tests/`, avec une commande unique `yarn test`.
 - Un mémo `tests/README.md` peut être créé uniquement si le dossier `tests/` n’existe pas encore. En mode normal, sa création est demandée ; avec `--yes`, elle est automatique. Un dossier `tests/` existant n’est jamais modifié.
 - Dans le workflow de release, `yarn test` est commenté par défaut. La première injection propose de l’activer ; avec `--yes`, il est activé automatiquement.
+- Les templates ajoutent `check:versions` et ses scripts associés. La release suit l’ordre **versions → lint → tests (si activés) → build** ; le script local `yarn release` exécute les quatre contrôles dans le même ordre avant de créer le tag.
 - Lors d’une réinjection, commenter ou décommenter `yarn test` n’est pas considéré comme une modification. Le choix actuellement appliqué est conservé lors d’une véritable mise à jour.
 - Les tests sont exclus de la configuration ESLint du modèle.
 - Le workflow de release installe les dépendances avec le fichier de verrouillage, sans le modifier.
@@ -35,10 +36,10 @@ Base du patch recréé : `master` OPC **`10017dd`** (`update`). Les correctifs d
 - Le template complet est `templates/README.development.md`, avec deux lignes vides initiales puis la section `## Development`. Son contenu est la source de vérité pour la création et la mise à jour.
 - Si `README.md` est absent, l’injection propose de le créer à partir de ce template, avec deux lignes vides et la section Development.
 - Si le README existant est le sample original `# Obsidian Sample Plugin`, l’injection propose de le renommer en `README.obsidian-sample.md` (avec `-2`, `-3`, etc. si nécessaire) puis de créer un nouveau README à partir du template. Le contenu original est ainsi préservé.
-- Si un README existant contient `## Development` ou `## Développement`, l’injection propose de remplacer ce titre et tout ce qui suit par le corps du template, en conservant le texte situé avant le titre.
+- Si un README existant contient `## Development` ou `## Développement`, l’injection propose de remplacer uniquement ce bloc, jusqu’au prochain titre de niveau 1 ou 2, en conservant le texte situé avant le titre et tout le reste du README.
 - Les autres README existants, sans section Development et hors sample Obsidian, restent intacts.
 - Toutes ces opérations sont proposées en mode interactif comme avec `--yes`. En cas de refus, aucun fichier README n’est modifié ; en `--dry-run`, aucune modification n’est faite.
-- Le template documente `yarn test` pour tous les tests, `yarn tsx --test tests/<file>.test.ts` pour un test unique, et le workflow de release. Il précise que `yarn build` vérifie TypeScript et produit le bundle, et que `# yarn test` dans `.github/workflows/release.yml` doit être décommenté pour exécuter les tests avant la publication.
+- Le template documente `yarn test` pour tous les tests, `yarn tsx --test tests/<file>.test.ts` pour un test unique, `yarn check:versions` pour la cohérence de `manifest.json`, `package.json` et `versions.json`, ainsi que le workflow de release. Il précise que `yarn build` vérifie TypeScript et produit le bundle, et que `# yarn test` dans `.github/workflows/release.yml` doit être décommenté pour exécuter les tests avant le build et la publication.
 
 ## Scripts, build et qualité
 
@@ -57,8 +58,8 @@ Base du patch recréé : `master` OPC **`10017dd`** (`update`). Les correctifs d
 
 ## Validation de la mise à jour du README
 
-- Le patch recréé contre `10017dd` a été appliqué, désappliqué et comparé au diff source avec succès sur un clone propre.
+- Le patch recréé contre `10017dd` a été appliqué avec index, le contrôle inverse et la comparaison au diff source ont réussi sur un clone propre. Le `README.md` racine d’OPC est absent du patch.
 - `npx tsc --noEmit` et `yarn lint` sont réussis ; ESLint conserve un avertissement préexistant dans `templates/scripts/typingsPlugin.ts`.
-- Les tests du template et du remplacement couvrent les deux lignes vides initiales, l’absence de section, la conservation du préfixe, la suppression du bloc après Development, CRLF, l’idempotence et la détection du sample Obsidian.
-- Les opérations de création, de sauvegarde du sample, de collision de nom de backup et de README personnalisé sans Development ont été testées.
-- Les parcours réels interactif et `--yes` ont été testés avec une installation factice : création, sauvegarde du sample et remplacement de Development après confirmation ; le refus (`n`) laisse les fichiers README inchangés.
+- Les tests ciblés couvrent la conservation du préfixe et du suffixe après Development, CRLF, l’idempotence, l’injection des nouveaux scripts et l’activation/désactivation de `yarn test` dans la release.
+- Les opérations de création, de sauvegarde du sample, de collision de nom de backup et de README personnalisé sans Development ont été testées précédemment.
+- Les parcours réels interactifs normaux et `--yes` ont été testés avec une installation factice : la confirmation du README est demandée même avec `--yes`, le refus (`n`) laisse le fichier inchangé et l’acceptation préserve le contenu après Development.
