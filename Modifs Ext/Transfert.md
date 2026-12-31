@@ -6,8 +6,8 @@ Guide court pour appliquer dans un autre dépôt (ex. `obsidian-plugin-config`, 
 
 ## Organisation du dossier `Modifs Ext/`
 
-Pour chaque dépôt modifié, on crée un sous-dossier dédié. Tant que le patch n’est pas appliqué, il contient **`changes.patch`** (`git diff`) — pas besoin de recopier les fichiers entiers.
-Une fois le patch appliqué, on supprime `changes.patch` et on conserve ou crée `changements-appliques.md` pour garder la trace des changements.
+Pour chaque dépôt modifié, on crée un sous-dossier dédié. Il contient **`changes.patch`** (`git diff`) — pas besoin de recopier les fichiers entiers.
+On conserve `changes.patch` et `changements-appliques.md` pour garder la trace des changements ; une nouvelle version remplace l’ancienne à chaque mise à jour.
 - **Jamais de dossier `.git/`** à l’intérieur (sinon Git le traite comme un sous-module cassé).
 
 Contenu actuel :
@@ -18,8 +18,8 @@ Contenu actuel :
   - `idees.md` — évolutions futures à étudier plus tard.
 - `vault-name/changes.patch` — correctif `prettier:fix` pour **`3C0D/Obsidian-Vault-Name-in-Status-Bar`** (déjà poussé en `104aca2`).
 - `qps/` — pour **`3C0D/obsidian-quick-plugin-switcher`** :
-  - `changes.patch` — delta pour un clone QPS ayant déjà appliqué la version précédente : compatibilité Windows des liens dans `tests/vault-import.test.ts`. La version complète contre `d0a073d` comprend aussi la documentation, les alias, l’ordre des contrôles et les tests de release.
-  - `changements-appliques.md` — notes de release : base `d0a073d`, PR #44, nouveaux changements de tests, commandes, ordre des contrôles et résultats de validation.
+  - `changes.patch` — patch recalculé contre le `master` QPS **`07db1b9`**, fraîchement cloné depuis GitHub. Les dix fichiers de documentation, commandes, CI, release et tests de release y sont déjà présents ; le patch ne contient que la compatibilité Windows des liens dans `tests/vault-import.test.ts`.
+  - `changements-appliques.md` — notes de release : base `07db1b9`, changements déjà committés sur `master`, correctif Windows et résultats de validation.
   - `Quick Plugin Switcher.md` — corrections techniques (Electron / `@electron/remote`, détection `obsidian.json`).
   - `Transfert Config vers QPS.md` — améliorations fonctionnelles reprises d’`obsidian-tools` (sélection `code`/`data.json`, alertes plugins dev, fusion JSON).
 - `securite-fichiers.md` — règles de sécurité réutilisables (`copy`, `move`, symlinks, `COPYFILE_EXCL`, modales).
@@ -29,8 +29,8 @@ Contenu actuel :
 ## Quel patch utiliser ?
 
 - Le nom reste **`changes.patch`** : chaque version est commitée et poussée dans Arena, puis appliquée sur le clone de travail avant la modification suivante.
-- La version QPS courante est un **delta** pour un clone ayant déjà la version précédente. Applique-la sur cet état, pas sur une base propre.
-- Pour un clone propre à `d0a073d`, utilise la version complète disponible dans l’historique Arena, ou demande une version recalculée contre l’état actuel.
+- La version QPS courante est calculée contre `master` **`07db1b9`**. Elle s’applique sur un clone de ce commit ; les autres changements demandés y sont déjà committés.
+- Les commandes `git apply` doivent être lancées **depuis le dépôt QPS** (`obsidian-quick-plugin-switcher`), pas depuis `obsidian-tools`.
 - Il n’est pas nécessaire de faire un commit entre deux applications successives. Dans le dépôt cible, le commit final reste facultatif ; les commits Arena servent à partager les patchs et les notes.
 
 ## Méthode 1 — Depuis VS Code / terminal local (recommandé)
@@ -90,5 +90,5 @@ On n’écrit jamais ce fichier à la main : on modifie le code normalement, pui
 1. On clone le dépôt cible dans `/tmp/<nom-court>` (hors de ce projet, donc rien n’apparaît dans Git).
 2. On modifie les fichiers dans `/tmp/<nom-court>` et on vérifie que tout compile (`tsc`, `eslint`, build).
 3. On génère **`Modifs Ext/<nom-court>/changes.patch`** avec `git diff > changes.patch`.
-4. Une fois le patch vérifié et appliqué sur le dépôt cible, on peut supprimer `Modifs Ext/<nom-court>/` pour garder `obsidian-tools` léger.
+4. On conserve `Modifs Ext/<nom-court>/changes.patch` et les notes dans Arena pour permettre de les récupérer et de les mettre à jour.
 5. **Toujours committer puis pousser la branche Arena courante** dans `obsidian-tools` après la préparation des patchs ou des notes. Ensuite, un `git pull` dans le clone local `obsidian-tools` permet de récupérer les fichiers. Ne jamais pousser ces patchs vers les dépôts cibles.
